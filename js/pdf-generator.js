@@ -128,7 +128,7 @@ const PDFGenerator = {
             if (!url) return resolve(null);
             const img = new Image();
             img.crossOrigin = "anonymous";
-            const timer = setTimeout(() => resolve(null), 3500);
+            const timer = setTimeout(() => resolve(null), 4000);
             img.onload = () => {
                 clearTimeout(timer);
                 try {
@@ -168,7 +168,7 @@ const PDFGenerator = {
         overlay.innerHTML = `<div style="font-size:16px; font-weight:bold; margin-bottom:8px; color:#B3D2B5;">Generando Catálogo Vectorial...</div><div id="pdf-step-txt" style="font-size:13px; color:#ddd;">Consultando bucket IMAGENES...</div>`;
 
         try {
-                        const archivosReales = await this.obtenerInventarioBucket();
+            const archivosReales = await this.obtenerInventarioBucket();
             const mapaSinExt = new Map();
             archivosReales.forEach((realName, lowerName) => {
                 const sinExt = lowerName.replace(/\.[^/.]+$/, "");
@@ -213,7 +213,6 @@ const PDFGenerator = {
                     }
                 });
             });
-
 
             const pendientes = Array.from(urlsUnicas).filter(u => !window._cacheImagenesTrentuno.has(u));
             for (let i = 0; i < pendientes.length; i += 25) {
@@ -368,4 +367,3 @@ const PDFGenerator = {
         }
     }
 };
-
