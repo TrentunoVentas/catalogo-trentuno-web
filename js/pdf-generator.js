@@ -45,7 +45,7 @@ const PDFGenerator = {
         const filtrados = itemsConStock.filter(p => {
             if (p.ocultar_stock) return false;
             const precioCheck = listaPrecio === 'SF' ? Number(p.sf || 0) : (listaPrecio === 'Fermaca' ? Number(p.fermaca || 0) : Number(p.general || 0));
-            if (precioCheck <= 0) return false;
+            if (precioCheck <= 0 && !soloNuevo && !soloPorLlegar) return false;
             if (!omitirStock && almacenes.length > 0 && p.inventario_sumado <= 0) return false;
 
             if (marcas.length > 0 && !marcas.includes("Todas")) {
@@ -296,4 +296,5 @@ const PDFGenerator = {
         return nombreArchivo;
     }
 };
+
 

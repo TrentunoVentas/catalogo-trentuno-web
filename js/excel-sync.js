@@ -1,4 +1,4 @@
-﻿// Motor especializado en 3 flujos independientes: Estructura Maestro, Stock Odoo (por Ubicación o General) y Precios Odoo
+﻿// Motor especializado en 3 flujos independientes: Estructura Maestro, Stock Odoo (Cantidades / Ubicaciones) y Precios Odoo
 const ExcelSync = {
     normalizarClave(texto) {
         return String(texto || "")
@@ -17,7 +17,8 @@ const ExcelSync = {
     parsearNumero(valor, defecto = 0) {
         if (typeof valor === "number" && !isNaN(valor)) return valor;
         let s = String(valor || "").trim();
-        // Manejar formato europeo/venezolano (187.217,00) vs anglosajón (187,217.00)
+        if (!s || s.toUpperCase() === "#N/A" || s.toUpperCase() === "N/A" || s === "-") return defecto;
+
         if (s.includes(",") && s.includes(".")) {
             if (s.lastIndexOf(",") > s.lastIndexOf(".")) {
                 s = s.replace(/\./g, "").replace(",", ".");
@@ -32,33 +33,17 @@ const ExcelSync = {
         return isNaN(num) ? defecto : num;
     },
 
-    extraerCodigoOdoo(row) {
-        // 1. Buscar columnas explícitas de referencia/código
-        for (const key of Object.keys(row)) {
-            const kNorm = this.normalizarClave(key);
-            if (kNorm === "referencia" || kNorm === "referenciainterna" || kNorm === "codigo" || kNorm.endsWith("referenciainterna") || kNorm.endsWith("defaultcode")) {
-                const val = String(row[key] || "").trim();
-                if (val) return val;
-            }
-        }
-        // 2. Si viene en columna Producto con formato "[CODIGO] Nombre del producto"
-        for (const key of Object.keys(row)) {
-            const kNorm = this.normalizarClave(key);
-            if (kNorm === "producto" || kNorm === "productid") {
-                const val = String(row[key] || "").trim();
-                const match = val.match(/^\[([^\]]+)\]/);
-                if (match) return match[1].trim();
-            }
-        }
-        return "";
-    },
-
     async obtenerMapaExistentes(productosExistentes = []) {
         let lista = Array.isArray(productosExistentes) ? productosExistentes : [];
         if (lista.length === 0 && typeof SupabaseService !== "undefined") {
             try {
-                const nube = await SupabaseService.obtenerProductos();
-                if (Array.isArray(nube)) lista = nube;
+                if (typeof SupabaseService.obtenerProductos === "function") {
+                    const nube = await SupabaseService.obtenerProductos();
+                    if (Array.isArray(nube)) lista = nube;
+                } else if (SupabaseService.client) {
+                    const { data } = await SupabaseService.client.from("productos").select("*");
+                    if (Array.isArray(data)) lista = data;
+                }
             } catch (e) {}
         }
         const mapa = new Map();
@@ -91,7 +76,7 @@ const ExcelSync = {
         });
     },
 
-    // MODO 1: ESTRUCTURA DE CÓDIGOS
+    // MODO 1: ESTRUCTURA DE CÓDIGOS (Soporta inventario_herrajes.xlsx y Plantilla_Estructura_Trentuno.xlsx)
     async procesarEstructura(file, productosExistentes = []) {
         const mapaExistentes = await this.obtenerMapaExistentes(productosExistentes);
         const rows = await this.leerExcelCrudo(file);
@@ -112,9 +97,12 @@ const ExcelSync = {
             const rawImg = String(map.nombreimagen || map.nombredelaimagen || map.imagen || previo?.imagen || `${codigo}.jpg`).trim();
             const imagenFinal = rawImg && !rawImg.match(/\.(jpg|jpeg|png|webp)$/i) ? `${rawImg}.jpg` : rawImg;
 
+            const rawMarca = map.marca !== undefined && map.marca !== "" ? String(map.marca).trim() : (previo?.marca || "");
+            const marcaLimpia = rawMarca.replace(/\.[^/.]+$/, "");
+
             return {
                 codigo: codigo,
-                marca: map.marca !== undefined && map.marca !== "" ? String(map.marca).trim() : (previo?.marca || ""),
+                marca: marcaLimpia,
                 imagen: imagenFinal || `${codigo}.jpg`,
                 descripcion: map.descripcion !== undefined && map.descripcion !== "" ? String(map.descripcion).trim() : (previo?.descripcion || ""),
                 categoria: map.categoria !== undefined && map.categoria !== "" ? String(map.categoria).trim() : (previo?.categoria || "SIN CATEGORÍA"),
@@ -123,25 +111,25 @@ const ExcelSync = {
                 nuevo: map.nuevo !== undefined && map.nuevo !== "" ? this.parsearBooleano(map.nuevo) : Boolean(previo?.nuevo),
                 reposicion: map.reposicion !== undefined && map.reposicion !== "" ? this.parsearBooleano(map.reposicion) : Boolean(previo?.reposicion),
                 por_llegar: map.porllegar !== undefined && map.porllegar !== "" ? this.parsearBooleano(map.porllegar) : Boolean(previo?.por_llegar),
-                ocultar_stock: map.ocultarstock !== undefined && map.ocultarstock !== "" ? this.parsearBooleano(map.ocultar_stock ?? map.ocultar) : Boolean(previo?.ocultar_stock),
+                ocultar_stock: map.ocultarstock !== undefined && map.ocultarstock !== "" ? this.parsearBooleano(map.ocultarstock) : (map.ocultar !== undefined && map.ocultar !== "" ? this.parsearBooleano(map.ocultar) : Boolean(previo?.ocultar_stock)),
                 es_compuesto: map.escompuesto !== undefined && map.escompuesto !== "" ? this.parsearBooleano(map.escompuesto) : Boolean(previo?.es_compuesto),
                 receta: map.receta !== undefined ? String(map.receta).trim() : (previo?.receta || ""),
-                general: map.general !== undefined && map.general !== "" ? this.parsearNumero(map.general, 0) : (previo?.general || 0),
-                sf: map.sf !== undefined && map.sf !== "" ? this.parsearNumero(map.sf, 0) : (previo?.sf || 0),
-                fermaca: map.fermaca !== undefined && map.fermaca !== "" ? this.parsearNumero(map.fermaca, 0) : (previo?.fermaca || 0),
-                almacen_mcbo: previo?.almacen_mcbo || 0,
-                almacen_ccs: previo?.almacen_ccs || 0,
-                almacen_gua: previo?.almacen_gua || 0
+                general: map.general !== undefined && map.general !== "" ? this.parsearNumero(map.general, previo?.general || 0) : (previo?.general || 0),
+                sf: map.sf !== undefined && map.sf !== "" ? this.parsearNumero(map.sf, previo?.sf || 0) : (previo?.sf || 0),
+                fermaca: map.fermaca !== undefined && map.fermaca !== "" ? this.parsearNumero(map.fermaca, previo?.fermaca || 0) : (previo?.fermaca || 0),
+                almacen_mcbo: map.almacenmcbo !== undefined && map.almacenmcbo !== "" ? this.parsearNumero(map.almacenmcbo, previo?.almacen_mcbo || 0) : (previo?.almacen_mcbo || 0),
+                almacen_ccs: map.almacenccs !== undefined && map.almacenccs !== "" ? this.parsearNumero(map.almacenccs, previo?.almacen_ccs || 0) : (previo?.almacen_ccs || 0),
+                almacen_gua: map.almacengua !== undefined && map.almacengua !== "" ? this.parsearNumero(map.almacengua, previo?.almacen_gua || 0) : (previo?.almacen_gua || 0)
             };
         }).filter(Boolean);
 
         return {
             productos,
-            resumen: `Estructura: ${creados} nuevos creados, ${actualizados} sobrescritos`
+            resumen: `Estructura: ${creados} nuevos creados, ${actualizados} actualizados`
         };
     },
 
-    // MODO 2: STOCK ODOO (Soporta Reporte por Ubicación [Mcbo/Ccs/Gua] ignorando "Ninguno", y también Variante del producto)
+    // MODO 2: STOCK ODOO (Soporta Cantidades (stock.quant) con MCB/Existencias, CS/Existencias, GTI/Existencias y Variante del producto)
     async procesarStockOdoo(file, productosExistentes = []) {
         const mapaExistentes = await this.obtenerMapaExistentes(productosExistentes);
         if (mapaExistentes.size === 0) {
@@ -150,9 +138,9 @@ const ExcelSync = {
 
         const rows = await this.leerExcelCrudo(file);
         const columnasNorm = Object.keys(rows[0]).map(c => this.normalizarClave(c));
-        const tieneUbicacion = columnasNorm.some(c => c === "ubicacion" || c === "locationid" || c.endsWith("ubicacion"));
+        const esStockQuant = columnasNorm.includes("codigodereferenciadeproducto") || columnasNorm.includes("nombreenpantalla");
 
-        // Inicializar todos los productos del catálogo en 0 para reflejar agotados actuales
+        // Reiniciar a 0 los almacenes de los códigos en catálogo antes de sumar el reporte actual
         const actualizadosMap = new Map();
         mapaExistentes.forEach((prod, k) => {
             actualizadosMap.set(k, {
@@ -163,74 +151,58 @@ const ExcelSync = {
             });
         });
 
-        let ubicacionActual = "";
-        let filasProcesadas = 0;
+        let coincidencias = 0;
 
         rows.forEach(row => {
-            // Propagar ubicación si viene agrupada por fila cabecera en Odoo
-            let rawUbic = "";
-            for (const key of Object.keys(row)) {
-                const kn = this.normalizarClave(key);
-                if (kn === "ubicacion" || kn === "locationid" || kn.endsWith("ubicacion")) {
-                    rawUbic = String(row[key] || "").trim();
-                    break;
-                }
-            }
-            if (rawUbic) ubicacionActual = rawUbic;
+            if (esStockQuant) {
+                // Formato: Cantidades (stock.quant)
+                const nombreProd = String(row["Producto/Nombre"] || "").trim();
+                const codigo = String(row["Código de referencia de producto"] || "").trim();
+                const ubicacion = String(row["Nombre en pantalla"] || "").trim().toUpperCase();
 
-            const codigo = this.extraerCodigoOdoo(row);
-            if (!codigo) return;
-            const k = codigo.toUpperCase();
-            if (!actualizadosMap.has(k)) return;
+                // Saltar filas de cabecera de grupo (ej: "CARACAS (457)", "Indefinido (1272)") donde Producto/Nombre está vacío
+                if (!nombreProd || !codigo) return;
 
-            // Obtener cantidad a la mano (y restar reservada si viene en el Excel)
-            let cantMano = 0;
-            let cantRes = 0;
-            for (const key of Object.keys(row)) {
-                const kn = this.normalizarClave(key);
-                if (kn.includes("cantidadalamano") || kn === "quantity" || kn === "cantidad") {
-                    cantMano = this.parsearNumero(row[key], 0);
-                }
-                if (kn.includes("cantidadreservada") || kn === "reservedquantity") {
-                    cantRes = this.parsearNumero(row[key], 0);
-                }
-            }
-            const disponible = Math.max(0, cantMano - cantRes);
-            const item = actualizadosMap.get(k);
+                const k = codigo.toUpperCase();
+                if (!actualizadosMap.has(k)) return;
 
-            if (tieneUbicacion) {
-                const uNorm = this.normalizarClave(ubicacionActual);
-                // Ignorar "Ninguno", virtuales o ubicaciones externas
-                if (!uNorm || uNorm.includes("ninguno") || uNorm.includes("partner") || uNorm.includes("virtual")) {
-                    return;
-                }
-                if (uNorm.includes("maracaibo") || uNorm.includes("mcbo")) {
-                    item.almacen_mcbo += disponible;
-                    filasProcesadas++;
-                } else if (uNorm.includes("caracas") || uNorm.includes("ccs")) {
-                    item.almacen_ccs += disponible;
-                    filasProcesadas++;
-                } else if (uNorm.includes("guatire") || uNorm.includes("gua")) {
-                    item.almacen_gua += disponible;
-                    filasProcesadas++;
+                const cant = Math.max(0, this.parsearNumero(row["Cantidad en inventario"], 0));
+                const item = actualizadosMap.get(k);
+
+                if (ubicacion === "MCB/EXISTENCIAS") {
+                    item.almacen_mcbo += cant;
+                    coincidencias++;
+                } else if (ubicacion === "CS/EXISTENCIAS") {
+                    item.almacen_ccs += cant;
+                    coincidencias++;
+                } else if (ubicacion === "GTI/EXISTENCIAS") {
+                    item.almacen_gua += cant;
+                    coincidencias++;
                 }
             } else {
-                // Reporte simple sin columna Ubicación
-                item.almacen_mcbo = disponible;
-                filasProcesadas++;
+                // Formato: Variante del producto (product.product)
+                const codigo = String(row["Referencia"] || row["Código"] || "").trim();
+                if (!codigo) return;
+                const k = codigo.toUpperCase();
+                if (!actualizadosMap.has(k)) return;
+
+                const cant = Math.max(0, this.parsearNumero(row["Cantidad a la mano"], 0));
+                const item = actualizadosMap.get(k);
+                item.almacen_mcbo = cant;
+                coincidencias++;
             }
         });
 
         const productos = Array.from(actualizadosMap.values());
         return {
             productos,
-            resumen: tieneUbicacion
-                ? `Stock por Ubicación Odoo: ${productos.length} productos sincronizados en Mcbo/Ccs/Gua ("Ninguno" ignorado)`
-                : `Stock General Odoo: ${productos.length} productos sincronizados`
+            resumen: esStockQuant
+                ? `Stock Odoo (Mcbo/Ccs/Gua): ${coincidencias} registros aplicados en ${productos.length} productos`
+                : `Stock Odoo General: ${coincidencias} productos actualizados`
         };
     },
 
-    // MODO 3: PRECIOS ODOO
+    // MODO 3: PRECIOS ODOO (Soporta Lista de precios (product.pricelist) de Odoo)
     async procesarPreciosOdoo(file, productosExistentes = []) {
         const mapaExistentes = await this.obtenerMapaExistentes(productosExistentes);
         if (mapaExistentes.size === 0) {
@@ -283,7 +255,7 @@ const ExcelSync = {
         const productos = Array.from(actualizadosMap.values());
         return {
             productos,
-            resumen: `Precios Odoo: ${productos.length} productos actualizados (${codigosIgnorados.size} códigos fuera de catálogo ignorados)`
+            resumen: `Precios Odoo: ${productos.length} productos actualizados (${codigosIgnorados.size} fuera de catálogo ignorados)`
         };
     },
 
