@@ -1,0 +1,434 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRENTUNO — Gestor y Generador de Catálogos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+    <!-- Librerías CDN: Lucide Icons, Supabase, SheetJS, html2pdf -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header Full-Width -->
+    <header class="bg-[#3D441E] text-white py-3.5 px-6 lg:px-10 shadow-sm border-b-4 border-[#BC5E58] flex flex-wrap justify-between items-center gap-4 w-full">
+        <div class="flex items-center gap-3.5">
+            <!-- Isotipo Vectorizado Oficial TRENTUNO -->
+            <div class="bg-white/10 p-2 rounded-lg border border-white/15">
+                <svg class="w-7 h-7" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M44 16H16V38H44V84H64V16H88V38" stroke="white" stroke-width="11" stroke-linecap="square" stroke-linejoin="miter"/>
+                </svg>
+            </div>
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <h1 class="font-bold text-lg tracking-wider">TRENTUNO</h1>
+                    <span class="text-white/30">|</span>
+                    <span class="text-sm font-medium text-[#B3D2B5]">Gestor y Generador de Catálogos</span>
+                </div>
+                <p class="text-[11px] text-stone-300">Plataforma comercial en la nube • Inventario y listas de precios</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <div class="hidden sm:flex items-center gap-2 bg-[#3D3935]/60 px-3 py-1.5 rounded-lg border border-white/10">
+                <span class="w-2 h-2 rounded-full bg-[#B3D2B5]"></span>
+                <span id="lbl-estado" class="text-xs font-medium text-stone-200">Iniciando sistema...</span>
+            </div>
+            <label class="cursor-pointer bg-[#BC5E58] hover:bg-[#a64e48] text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-sm transition inline-flex items-center gap-2">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                <span>Importar Excel</span>
+                <input type="file" id="input-excel" accept=".xlsx,.xls" class="hidden">
+            </label>
+        </div>
+    </header>
+
+    <!-- Contenedor Principal 100% Ancho -->
+    <main class="w-full flex-1 px-6 lg:px-10 py-6 space-y-6">
+
+        <!-- Barra Superior de Métricas y Administración -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+            
+            <!-- KPIs Rápidos (5 columnas) -->
+            <div class="xl:col-span-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="bg-white rounded-xl border border-stone-200 p-3.5 flex flex-col justify-between shadow-2xs">
+                    <span class="text-[11px] font-semibold uppercase text-stone-500 flex items-center gap-1.5">
+                        <i data-lucide="package" class="w-3.5 h-3.5 text-[#3D441E]"></i> Total
+                    </span>
+                    <span id="kpi-total" class="text-2xl font-bold text-[#3D3935] mt-1">0</span>
+                </div>
+                <div class="bg-white rounded-xl border border-stone-200 p-3.5 flex flex-col justify-between shadow-2xs">
+                    <span class="text-[11px] font-semibold uppercase text-stone-500 flex items-center gap-1.5">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#BC5E58]"></i> Nuevos
+                    </span>
+                    <span id="kpi-nuevos" class="text-2xl font-bold text-[#BC5E58] mt-1">0</span>
+                </div>
+                <div class="bg-white rounded-xl border border-stone-200 p-3.5 flex flex-col justify-between shadow-2xs">
+                    <span class="text-[11px] font-semibold uppercase text-stone-500 flex items-center gap-1.5">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-[#3D441E]"></i> Reposición
+                    </span>
+                    <span id="kpi-reposicion" class="text-2xl font-bold text-[#3D441E] mt-1">0</span>
+                </div>
+                <div class="bg-white rounded-xl border border-stone-200 p-3.5 flex flex-col justify-between shadow-2xs">
+                    <span class="text-[11px] font-semibold uppercase text-stone-500 flex items-center gap-1.5">
+                        <i data-lucide="clock" class="w-3.5 h-3.5 text-stone-600"></i> Por Llegar
+                    </span>
+                    <span id="kpi-llegar" class="text-2xl font-bold text-[#3D3935] mt-1">0</span>
+                </div>
+            </div>
+
+            <!-- Acciones de Administración (7 columnas) -->
+            <div class="xl:col-span-7 bg-white rounded-xl border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button onclick="document.getElementById('modal-marca').classList.remove('hidden')" class="inline-flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 text-[#3D3935] border border-stone-300 text-xs font-semibold px-3.5 py-2.5 rounded-lg transition">
+                        <i data-lucide="tag" class="w-3.5 h-3.5 text-[#3D441E]"></i> Nueva Marca
+                    </button>
+                    <button onclick="document.getElementById('modal-categoria').classList.remove('hidden')" class="inline-flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 text-[#3D3935] border border-stone-300 text-xs font-semibold px-3.5 py-2.5 rounded-lg transition">
+                        <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-[#3D441E]"></i> Categorías
+                    </button>
+                    <button onclick="App.abrirModalProducto()" class="inline-flex items-center gap-1.5 bg-[#3D3935] hover:bg-black text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg transition">
+                        <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-[#B3D2B5]"></i> Crear Producto
+                    </button>
+                </div>
+
+                <button id="btn-abrir-inventario" class="inline-flex items-center gap-2 bg-[#3D441E] hover:bg-[#2d3316] text-white text-xs font-bold px-5 py-2.5 rounded-lg shadow-xs transition">
+                    <i data-lucide="layout-list" class="w-4 h-4 text-[#B3D2B5]"></i>
+                    <span>Gestionar Inventario Completo</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Panel Principal de Generación de Catálogo (Full Width Grid) -->
+        <section class="bg-white rounded-xl border border-stone-200 shadow-2xs overflow-hidden">
+            <div class="bg-[#3D3935] text-white px-6 py-3.5 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="sliders-horizontal" class="w-4 h-4 text-[#B3D2B5]"></i>
+                    <h2 class="text-xs font-bold uppercase tracking-wider">Configuración y Exportación de Catálogo PDF</h2>
+                </div>
+                <span class="text-[11px] text-stone-300">Selecciona filtros, almacenes y columnas a exportar</span>
+            </div>
+
+            <div class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Columna 1: Marcas y Categorías (7 columnas) -->
+                <div class="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div>
+                        <label class="flex items-center justify-between text-xs font-bold text-[#3D3935] mb-1.5">
+                            <span class="flex items-center gap-1.5"><i data-lucide="bookmark" class="w-3.5 h-3.5 text-[#3D441E]"></i> Marcas</span>
+                            <span class="text-[10px] font-normal text-stone-400">Ctrl+Click múltiple</span>
+                        </label>
+                        <select id="filtro-marca" multiple class="w-full h-44 border border-stone-300 rounded-lg p-2 text-xs bg-stone-50/50 focus:border-[#3D441E] focus:outline-none"></select>
+                    </div>
+
+                    <div>
+                        <label class="flex items-center justify-between text-xs font-bold text-[#3D3935] mb-1.5">
+                            <span class="flex items-center gap-1.5"><i data-lucide="layers" class="w-3.5 h-3.5 text-[#3D441E]"></i> Categorías</span>
+                            <span class="text-[10px] font-normal text-stone-400">Ctrl+Click múltiple</span>
+                        </label>
+                        <select id="filtro-categoria" multiple class="w-full h-44 border border-stone-300 rounded-lg p-2 text-xs bg-stone-50/50 focus:border-[#3D441E] focus:outline-none"></select>
+                    </div>
+                </div>
+
+                <!-- Columna 2: Subcategoría, Etiquetas, Precios y Almacenes (5 columnas) -->
+                <div class="lg:col-span-5 flex flex-col justify-between space-y-4 bg-stone-50 p-5 rounded-xl border border-stone-200">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-[#3D3935] mb-1">Subcategoría</label>
+                            <select id="filtro-subcategoria" class="w-full border border-stone-300 rounded-lg p-2 text-xs bg-white focus:border-[#3D441E] focus:outline-none">
+                                <option value="Todas">Todas</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#3D3935] mb-1">Lista de Precios</label>
+                            <select id="select-precio" class="w-full border border-stone-300 rounded-lg p-2 text-xs bg-white font-bold text-[#3D441E] focus:border-[#3D441E] focus:outline-none">
+                                <option value="General">General (Lista 1)</option>
+                                <option value="SF">SF (Lista 2)</option>
+                                <option value="Fermaca">Fermaca (Lista 4)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Filtros de Etiquetas -->
+                    <div>
+                        <span class="block text-xs font-bold text-[#3D3935] mb-2">Filtrar por Etiqueta</span>
+                        <div class="flex flex-wrap gap-3">
+                            <label class="inline-flex items-center gap-1.5 text-xs bg-white border border-stone-200 px-3 py-1.5 rounded-lg cursor-pointer hover:border-[#BC5E58]">
+                                <input type="checkbox" id="flt-nuevo" class="accent-[#BC5E58]"> Solo Nuevos
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs bg-white border border-stone-200 px-3 py-1.5 rounded-lg cursor-pointer hover:border-[#3D441E]">
+                                <input type="checkbox" id="flt-reposicion" class="accent-[#3D441E]"> Solo Reposición
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs bg-white border border-stone-200 px-3 py-1.5 rounded-lg cursor-pointer hover:border-[#3D3935]">
+                                <input type="checkbox" id="flt-llegar" class="accent-[#3D3935]"> Solo Por Llegar
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Almacenes -->
+                    <div>
+                        <span class="block text-xs font-bold text-[#3D3935] mb-2">Almacenes a sumar stock</span>
+                        <div class="flex flex-wrap items-center gap-4">
+                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                                <input type="checkbox" id="alm-mcbo" checked class="accent-[#3D441E]"> Mcbo
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                                <input type="checkbox" id="alm-ccs" checked class="accent-[#3D441E]"> Ccs
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                                <input type="checkbox" id="alm-gua" checked class="accent-[#3D441E]"> Gua
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#BC5E58] cursor-pointer ml-auto">
+                                <input type="checkbox" id="chk-sin-stock" class="accent-[#BC5E58]"> Bajar sin importar stock
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Barra Inferior: Columnas Visibles + Botón Generar (12 columnas) -->
+                <div class="lg:col-span-12 pt-4 border-t border-stone-200 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex flex-wrap items-center gap-4">
+                        <span class="text-xs font-bold text-[#3D3935] uppercase flex items-center gap-1.5">
+                            <i data-lucide="columns-3" class="w-4 h-4 text-[#3D441E]"></i> Columnas en PDF:
+                        </span>
+                        <label class="inline-flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" id="col-marca" checked class="accent-[#3D441E]"> Marca</label>
+                        <label class="inline-flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" id="col-codigo" checked class="accent-[#3D441E]"> Código</label>
+                        <label class="inline-flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" id="col-imagen" checked class="accent-[#3D441E]"> Imagen</label>
+                        <label class="inline-flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" id="col-desc" checked class="accent-[#3D441E]"> Descripción</label>
+                        <label class="inline-flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" id="col-precio" checked class="accent-[#3D441E]"> Precio</label>
+                        <label class="inline-flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" id="col-cant" checked class="accent-[#3D441E]"> Cant.</label>
+                    </div>
+
+                    <button id="btn-generar-pdf" class="bg-[#BC5E58] hover:bg-[#a64e48] text-white font-bold px-8 py-3 rounded-xl shadow-sm text-sm transition inline-flex items-center gap-2.5">
+                        <i data-lucide="file-down" class="w-4 h-4"></i>
+                        <span>Generar Catálogo PDF</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Área oculta para renderizar PDF -->
+    <div id="pdf-render-area" class="hidden"></div>
+
+    <!-- MODAL: GESTOR DE INVENTARIO (Full Screen) -->
+    <div id="modal-inventario" class="hidden fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-2 md:p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full h-full flex flex-col overflow-hidden">
+            <div class="p-4 border-b flex flex-wrap justify-between items-center gap-3 bg-[#3D441E] text-white">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="database" class="w-4 h-4 text-[#B3D2B5]"></i>
+                    <h3 class="font-bold text-sm tracking-wide">GESTOR DE INVENTARIO TOTAL</h3>
+                </div>
+                <button onclick="document.getElementById('modal-inventario').classList.add('hidden')" class="bg-[#BC5E58] hover:bg-[#a64e48] px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1">
+                    <i data-lucide="x" class="w-3.5 h-3.5"></i> Cerrar
+                </button>
+            </div>
+            
+            <div class="p-3 bg-stone-50 border-b flex flex-wrap items-center gap-2">
+                <div class="relative">
+                    <i data-lucide="search" class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-2.5"></i>
+                    <input type="text" id="inv-buscar" placeholder="Buscar código, marca, categoría..." class="border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 text-xs w-72 bg-white focus:border-[#3D441E] focus:outline-none">
+                </div>
+                <button onclick="App.filtrarChip('Todos')" id="chip-todos" class="bg-stone-200 hover:bg-stone-300 text-[#3D3935] px-3 py-1.5 rounded-lg text-xs font-semibold">Todos</button>
+                <button onclick="App.filtrarChip('Nuevo')" id="chip-nuevo" class="bg-[#BC5E58]/15 hover:bg-[#BC5E58]/25 text-[#BC5E58] px-3 py-1.5 rounded-lg text-xs font-semibold">Nuevos</button>
+                <button onclick="App.filtrarChip('Reposicion')" id="chip-reposicion" class="bg-[#B3D2B5]/40 hover:bg-[#B3D2B5]/60 text-[#3D441E] px-3 py-1.5 rounded-lg text-xs font-semibold">Reposición</button>
+                <button onclick="App.filtrarChip('PorLlegar')" id="chip-llegar" class="bg-[#F1C1AA]/50 hover:bg-[#F1C1AA]/70 text-[#3D3935] px-3 py-1.5 rounded-lg text-xs font-semibold">Por Llegar</button>
+                <button onclick="App.filtrarChip('Ocultar')" id="chip-ocultar" class="bg-stone-200 hover:bg-stone-300 text-stone-700 px-3 py-1.5 rounded-lg text-xs font-semibold">Ocultos</button>
+                <button onclick="App.filtrarChip('Compuesto')" id="chip-compuesto" class="border border-[#3D441E] text-[#3D441E] px-3 py-1.5 rounded-lg text-xs font-semibold">Compuestos</button>
+            </div>
+
+            <div class="flex-1 overflow-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-[#3D3935] text-white sticky top-0 text-[11px] uppercase tracking-wider">
+                        <tr>
+                            <th class="p-2.5">Foto</th>
+                            <th class="p-2.5">Código</th>
+                            <th class="p-2.5">Marca</th>
+                            <th class="p-2.5">Categoría</th>
+                            <th class="p-2.5">Subcat.</th>
+                            <th class="p-2.5">Etiquetas</th>
+                            <th class="p-2.5">Descripción</th>
+                            <th class="p-2.5">Precio Gen.</th>
+                            <th class="p-2.5 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inv-tbody"></tbody>
+                </table>
+            </div>
+
+            <div class="p-3 border-t bg-stone-50 flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <button onclick="App.cambiarPagina(-1)" class="bg-white border border-stone-300 hover:bg-stone-100 px-3 py-1 rounded text-xs font-semibold">Anterior</button>
+                    <span id="inv-paginacion-info" class="text-xs font-semibold text-stone-600">Pág. 1 de 1</span>
+                    <button onclick="App.cambiarPagina(1)" class="bg-white border border-stone-300 hover:bg-stone-100 px-3 py-1 rounded text-xs font-semibold">Siguiente</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: CREAR / EDITAR PRODUCTO -->
+    <div id="modal-producto" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[92vh] overflow-y-auto p-6">
+            <div class="flex justify-between items-center border-b border-stone-200 pb-3 mb-4">
+                <h3 id="modal-prod-titulo" class="font-bold text-base text-[#3D3935]">Producto</h3>
+                <button onclick="document.getElementById('modal-producto').classList.add('hidden')" class="text-stone-400 hover:text-black font-bold text-lg">✕</button>
+            </div>
+
+            <form id="form-producto" onsubmit="App.guardarProductoForm(event)" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="md:col-span-2 space-y-3">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Código *</label>
+                            <input type="text" id="prod-codigo" required class="w-full border border-stone-300 rounded-lg p-2 text-xs font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Marca</label>
+                            <select id="prod-marca" class="w-full border border-stone-300 rounded-lg p-2 text-xs"></select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold mb-1">Descripción</label>
+                        <textarea id="prod-descripcion" rows="3" class="w-full border border-stone-300 rounded-lg p-2 text-xs"></textarea>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Categoría *</label>
+                            <select id="prod-categoria" required class="w-full border border-stone-300 rounded-lg p-2 text-xs"></select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Subcategoría</label>
+                            <select id="prod-subcategoria" class="w-full border border-stone-300 rounded-lg p-2 text-xs"></select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-3 bg-stone-50 p-3 rounded-lg border border-stone-200">
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Precio General ($)</label>
+                            <input type="number" step="0.01" id="prod-general" value="0" class="w-full border border-stone-300 rounded p-1.5 text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Precio SF ($)</label>
+                            <input type="number" step="0.01" id="prod-sf" value="0" class="w-full border border-stone-300 rounded p-1.5 text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Precio Fermaca ($)</label>
+                            <input type="number" step="0.01" id="prod-fermaca" value="0" class="w-full border border-stone-300 rounded p-1.5 text-xs">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-4 gap-3 bg-stone-50 p-3 rounded-lg border border-stone-200">
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Stock Mcbo</label>
+                            <input type="number" id="prod-mcbo" value="0" class="w-full border border-stone-300 rounded p-1.5 text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Stock Ccs</label>
+                            <input type="number" id="prod-ccs" value="0" class="w-full border border-stone-300 rounded p-1.5 text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Stock Gua</label>
+                            <input type="number" id="prod-gua" value="0" class="w-full border border-stone-300 rounded p-1.5 text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold mb-1">Cant. Mínima</label>
+                            <input type="number" id="prod-cantidad" value="1" class="w-full border border-stone-300 rounded p-1.5 text-xs">
+                        </div>
+                    </div>
+
+                    <div class="border border-stone-200 rounded-lg p-3 bg-stone-50 space-y-2">
+                        <label class="flex items-center gap-2 text-xs font-bold text-[#3D441E]">
+                            <input type="checkbox" id="prod-compuesto" class="accent-[#3D441E]"> Producto Compuesto (Kit / Receta)
+                        </label>
+                        <div class="flex gap-2">
+                            <select id="receta-prod-select" class="flex-1 border border-stone-300 rounded p-1.5 text-xs bg-white"></select>
+                            <input type="number" step="0.1" id="receta-cant-input" value="1" class="w-16 border border-stone-300 rounded p-1.5 text-xs bg-white">
+                            <button type="button" onclick="App.agregarComponente()" class="bg-[#3D441E] text-white px-3 py-1 rounded text-xs font-bold">+</button>
+                        </div>
+                        <table class="w-full bg-white border border-stone-200 rounded text-left">
+                            <tbody id="receta-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="border-2 border-dashed border-stone-300 rounded-xl p-3 text-center bg-stone-50">
+                        <img id="prod-img-preview" src="https://placehold.co/200x200/f6f6f4/3D3935?text=Sin+Imagen" class="w-44 h-44 object-contain mx-auto mb-2 bg-white rounded border border-stone-200">
+                        <p class="text-[11px] text-stone-500 mb-2">Pega con <b>Ctrl+V</b> o selecciona archivo:</p>
+                        <input type="file" id="prod-img-file" accept="image/*" class="text-xs w-full">
+                    </div>
+
+                    <div class="space-y-2 bg-stone-50 p-3 rounded-lg border border-stone-200">
+                        <p class="text-xs font-bold text-[#3D3935] uppercase">Etiquetas de Catálogo</p>
+                        <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="prod-nuevo" class="accent-[#BC5E58]"> Nuevo</label>
+                        <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="prod-reposicion" class="accent-[#3D441E]"> Reposición</label>
+                        <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="prod-llegar" class="accent-[#3D3935]"> Por Llegar</label>
+                        <label class="flex items-center gap-2 text-xs text-[#BC5E58]"><input type="checkbox" id="prod-ocultar" class="accent-[#BC5E58]"> Ocultar del catálogo</label>
+                    </div>
+
+                    <button type="submit" class="w-full bg-[#3D441E] hover:bg-[#2d3316] text-white font-bold py-3 rounded-lg shadow-sm text-xs uppercase tracking-wider">Guardar Producto</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: CREAR MARCA -->
+    <div id="modal-marca" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-2">
+                <h3 class="font-bold text-sm">Crear Nueva Marca</h3>
+                <button onclick="document.getElementById('modal-marca').classList.add('hidden')" class="font-bold">✕</button>
+            </div>
+            <div>
+                <label class="block text-xs font-bold mb-1">Nombre de la Marca:</label>
+                <input type="text" id="marca-nombre" placeholder="Ej: HOLZ" class="w-full border border-stone-300 rounded-lg p-2 text-xs">
+            </div>
+            <div>
+                <label class="block text-xs font-bold mb-1">Logo (JPG/PNG):</label>
+                <input type="file" id="marca-logo" accept="image/*" class="w-full text-xs">
+            </div>
+            <button onclick="App.guardarMarca()" class="w-full bg-[#3D441E] text-white font-bold py-2.5 rounded-lg text-xs">Guardar Marca</button>
+        </div>
+    </div>
+
+    <!-- MODAL: CREAR CATEGORÍA -->
+    <div id="modal-categoria" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-5">
+            <div class="flex justify-between items-center border-b pb-2">
+                <h3 class="font-bold text-sm">Gestionar Categorías</h3>
+                <button onclick="document.getElementById('modal-categoria').classList.add('hidden')" class="font-bold">✕</button>
+            </div>
+            <div class="space-y-2">
+                <label class="block text-xs font-bold">Nueva Categoría Principal:</label>
+                <div class="flex gap-2">
+                    <input type="text" id="cat-nueva" class="flex-1 border border-stone-300 rounded-lg p-2 text-xs">
+                    <button onclick="App.guardarCategoria()" class="bg-[#3D441E] text-white px-4 rounded-lg text-xs font-bold">+</button>
+                </div>
+            </div>
+            <div class="space-y-2 border-t pt-3">
+                <label class="block text-xs font-bold">Nueva Subcategoría:</label>
+                <select id="cat-padre-select" class="w-full border border-stone-300 rounded-lg p-2 text-xs mb-2"></select>
+                <div class="flex gap-2">
+                    <input type="text" id="subcat-nueva" placeholder="Subcategoría..." class="flex-1 border border-stone-300 rounded-lg p-2 text-xs">
+                    <button onclick="App.guardarSubcategoria()" class="bg-[#3D441E] text-white px-4 rounded-lg text-xs font-bold">+</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts de la aplicación -->
+    <script src="js/config.js"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/excel-sync.js"></script>
+    <script src="js/pdf-generator.js"></script>
+    <script src="js/inventario-ui.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

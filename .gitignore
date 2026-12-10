@@ -1,0 +1,8 @@
+﻿.DS_Store
+Thumbs.db
+*.xlsx
+*.db
+*.pdf
+temp_img/
+imagenes/
+.env

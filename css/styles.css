@@ -1,0 +1,123 @@
+﻿:root {
+    --brand-olive: #3D441E;
+    --brand-charcoal: #3D3935;
+    --brand-terracotta: #BC5E58;
+    --brand-salmon: #F1C1AA;
+    --brand-mint: #B3D2B5;
+}
+
+body {
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background-color: #f6f6f4;
+    color: var(--brand-charcoal);
+}
+
+/* Scrollbars minimalistas */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: #f1f1ef;
+}
+::-webkit-scrollbar-thumb {
+    background: #c5c5c0;
+    border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: var(--brand-charcoal);
+}
+
+/* Estilos exclusivos de la Plantilla PDF */
+.pdf-container {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #3D3935;
+    background: white;
+    width: 100%;
+}
+
+.pdf-header-banner {
+    background-color: #3D441E !important;
+    color: white !important;
+    padding: 16px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    border-bottom: 4px solid #BC5E58;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.pdf-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 4px;
+}
+
+.pdf-table th, .pdf-table td {
+    border: 1px solid #3D3935;
+}
+
+.pdf-table th {
+    background-color: #3D3935 !important;
+    color: white !important;
+    font-size: 11px;
+    padding: 6px;
+    text-align: center;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.pdf-cat-row td {
+    background-color: #3D441E !important;
+    color: white !important;
+    font-weight: bold;
+    padding: 6px 12px;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.pdf-table tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+
+/* Badges corporativos sobre imágenes */
+.badge-nuevo {
+    background-color: #BC5E58 !important;
+    color: white !important;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 7px;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.badge-reposicion {
+    background-color: #B3D2B5 !important;
+    color: #3D441E !important;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 7px;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.badge-llegar {
+    background-color: #F1C1AA !important;
+    color: #3D3935 !important;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 7px;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
