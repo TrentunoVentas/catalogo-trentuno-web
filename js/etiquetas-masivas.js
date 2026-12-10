@@ -1,5 +1,5 @@
-﻿// Módulo independiente de Edición Masiva de Etiquetas en Gestor de Inventario Total
-// No modifica app.js ni pdf-generator.js
+﻿// Módulo independiente de Edición Masiva de Etiquetas (v2)
+// Actúa ÚNICAMENTE dentro del "GESTOR DE INVENTARIO TOTAL" y nunca en la vista previa del catálogo
 (function () {
     const SVG = {
         etiqueta: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
@@ -19,11 +19,6 @@
             const mUrl = txt.match(/https:\/\/[a-z0-9-]+\.supabase\.co/);
             const mKey = txt.match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
             if (mUrl && mKey) return { url: mUrl[0], key: mKey[0] };
-        }
-        if (typeof SupabaseService !== "undefined") {
-            const sample = SupabaseService.getImageUrl("test.jpg") || "";
-            const mUrl = sample.match(/https:\/\/[a-z0-9-]+\.supabase\.co/);
-            if (mUrl) return { url: mUrl[0], key: "" };
         }
         return { url: "", key: "" };
     };
@@ -58,28 +53,20 @@
 
             if (typeof SupabaseService !== "undefined") {
                 if (typeof SupabaseService.actualizarProducto === "function") {
-                    for (const cod of codigos) {
-                        await SupabaseService.actualizarProducto(cod, cambios);
-                    }
+                    for (const cod of codigos) await SupabaseService.actualizarProducto(cod, cambios);
                     actualizadoOk = true;
                 } else if (typeof SupabaseService.updateProducto === "function") {
-                    for (const cod of codigos) {
-                        await SupabaseService.updateProducto(cod, cambios);
-                    }
+                    for (const cod of codigos) await SupabaseService.updateProducto(cod, cambios);
                     actualizadoOk = true;
                 }
             }
 
             if (!actualizadoOk && url) {
-                const headers = {
-                    "Content-Type": "application/json",
-                    "Prefer": "return=minimal"
-                };
+                const headers = { "Content-Type": "application/json", "Prefer": "return=minimal" };
                 if (key) {
                     headers["apikey"] = key;
                     headers["Authorization"] = `Bearer ${key}`;
                 }
-                // Actualizar en lotes de 40 códigos mediante filtro `in`
                 for (let i = 0; i < codigos.length; i += 40) {
                     const lote = codigos.slice(i, i + 40).map(c => `"${encodeURIComponent(c)}"`).join(",");
                     const resp = await fetch(`${url}/rest/v1/productos?codigo=in.(${lote})`, {
@@ -87,9 +74,7 @@
                         headers,
                         body: JSON.stringify(cambios)
                     });
-                    if (!resp.ok) {
-                        throw new Error(`HTTP ${resp.status}`);
-                    }
+                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 }
                 actualizadoOk = true;
             }
@@ -98,22 +83,20 @@
                 sincronizarProductosEnMemoria(codigos, cambios);
                 seleccionados.clear();
                 actualizarBarraMasiva();
-                if (estadoEl) estadoEl.textContent = `Listo: etiquetas guardadas en Supabase. Recarga o filtra para ver reflejado.`;
-
-                // Refrescar visualmente las celdas de ETIQUETAS en la tabla actual sin perder el modal abierto
-                refrescarTablaVisible(codigos, cambios);
+                if (estadoEl) estadoEl.textContent = `Guardado en Supabase (${codigos.length} producto(s)).`;
+                refrescarTablaGestor(codigos, cambios);
             }
         } catch (err) {
             console.error("Error en edición masiva:", err);
-            if (estadoEl) estadoEl.textContent = `Error al guardar en Supabase (${err.message || "revisa consola"}).`;
+            if (estadoEl) estadoEl.textContent = `Error al guardar (${err.message || "revisa consola"}).`;
         } finally {
             if (barra) barra.style.opacity = "1";
         }
     };
 
-    const refrescarTablaVisible = (codigos, cambios) => {
+    const refrescarTablaGestor = (codigos, cambios) => {
         const setCod = new Set(codigos);
-        const filas = Array.from(document.querySelectorAll("table tbody tr"));
+        const filas = Array.from(document.querySelectorAll("table tbody tr")).filter(tr => !tr.closest("#seccion-preview-catalogo"));
         filas.forEach(tr => {
             const chk = tr.querySelector("input.chk-masiva-prod");
             const cod = chk ? chk.value : "";
@@ -145,16 +128,29 @@
         barra.style.display = seleccionados.size > 0 ? "flex" : "none";
     };
 
-    const inyectarControlesEnTabla = () => {
-        const encabezadoModal = Array.from(document.querySelectorAll("div, h2, h3, span")).find(el =>
+    const limpiarControlesFueraDelGestor = () => {
+        document.querySelectorAll("#seccion-preview-catalogo .chk-masiva-prod, #seccion-preview-catalogo #chk-masiva-todos").forEach(el => {
+            const tdOrTh = el.closest("td, th");
+            if (tdOrTh) tdOrTh.remove();
+            else el.remove();
+        });
+    };
+
+    const inyectarSoloEnGestor = () => {
+        limpiarControlesFueraDelGestor();
+
+        const encabezadoGestor = Array.from(document.querySelectorAll("div, h2, h3, span")).find(el =>
             /GESTOR DE INVENTARIO TOTAL/i.test(el.textContent) && el.textContent.trim().length < 50
         );
-        if (!encabezadoModal) return;
+        if (!encabezadoGestor) {
+            document.getElementById("barra-edicion-masiva")?.remove();
+            return;
+        }
 
-        const tabla = document.querySelector("table");
+        const contenedorGestor = encabezadoGestor.closest("div.fixed, div[class*='modal'], section, div.bg-white") || document.body;
+        const tabla = Array.from(contenedorGestor.querySelectorAll("table")).find(t => !t.closest("#seccion-preview-catalogo"));
         if (!tabla) return;
 
-        // Crear barra de edición masiva una sola vez encima de la tabla
         if (!document.getElementById("barra-edicion-masiva")) {
             const barra = document.createElement("div");
             barra.id = "barra-edicion-masiva";
@@ -219,12 +215,11 @@
 
             document.getElementById("btn-limpiar-seleccion-masiva").addEventListener("click", () => {
                 seleccionados.clear();
-                document.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
+                tabla.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
                 actualizarBarraMasiva();
             });
         }
 
-        // Agregar checkbox maestro en thead si no existe
         const theadRow = tabla.querySelector("thead tr");
         if (theadRow && !theadRow.querySelector("#chk-masiva-todos")) {
             const th = document.createElement("th");
@@ -243,11 +238,9 @@
             });
         }
 
-        // Agregar checkbox a cada fila de tbody
         const filas = Array.from(tabla.querySelectorAll("tbody tr"));
         filas.forEach(tr => {
             if (tr.querySelector("input.chk-masiva-prod")) return;
-            // Buscar código del producto en la fila (usualmente segunda celda tras FOTO)
             const celdas = Array.from(tr.children);
             const tdCodigo = celdas.find(td => {
                 const t = td.textContent.trim();
@@ -276,16 +269,15 @@
         });
     };
 
-    // Observar cambios en el DOM para inyectar cuando se abre o pagina el Gestor de Inventario Total
     let timerObs = null;
     const observer = new MutationObserver(() => {
         clearTimeout(timerObs);
-        timerObs = setTimeout(inyectarControlesEnTabla, 120);
+        timerObs = setTimeout(inyectarSoloEnGestor, 120);
     });
 
     const arrancar = () => {
         observer.observe(document.body, { childList: true, subtree: true });
-        inyectarControlesEnTabla();
+        inyectarSoloEnGestor();
     };
 
     if (document.readyState === "loading") {
