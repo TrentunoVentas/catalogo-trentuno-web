@@ -26,6 +26,13 @@ const ExcelSync = {
     },
 
     async leerArchivo(file, productosExistentes = []) {
+        let listaBase = Array.isArray(productosExistentes) ? productosExistentes : [];
+        if (listaBase.length === 0 && typeof SupabaseService !== "undefined") {
+            try {
+                const desdeNube = await SupabaseService.obtenerProductos();
+                if (Array.isArray(desdeNube)) listaBase = desdeNube;
+            } catch (e) {}
+        }
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = (e) => {
@@ -42,7 +49,7 @@ const ExcelSync = {
 
                     // Mapa rápido de productos ya guardados en Supabase por código
                     const mapaExistentes = new Map();
-                    productosExistentes.forEach(p => {
+                    listaBase.forEach(p => {
                         mapaExistentes.set(String(p.codigo || "").trim().toUpperCase(), p);
                     });
 
@@ -226,4 +233,5 @@ const ExcelSync = {
         };
     }
 };
+
 
