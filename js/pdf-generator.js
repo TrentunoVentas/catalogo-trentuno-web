@@ -180,20 +180,55 @@ const PDFGenerator = {
         overlay.innerHTML = `<div style="font-size:16px; font-weight:bold; margin-bottom:8px; color:#B3D2B5;">Generando Catálogo Vectorial...</div><div id="pdf-step-txt" style="font-size:13px; color:#ddd;">Precargando imágenes y logos...</div>`;
 
         try {
-            // 1. Precargar imágenes únicas en paralelo (rápido y con caché en memoria)
+                        // 1. Precargar imágenes únicas con respaldo inteligente (Imagen del Excel -> Código.jpg -> Código.png)
             const urlsUnicas = new Set();
+            const candidatosPorProducto = new Map();
+
             Object.values(agrupado).forEach(lista => {
                 lista.forEach(p => {
-                    if (cols.marca && p.marca) urlsUnicas.add(this.resolverUrlMarca(p.marca));
-                    if (cols.imagen) urlsUnicas.add(SupabaseService.getImageUrl(p.imagen || `${p.codigo}.jpg`));
+                    if (cols.marca && p.marca) {
+                        const uMarca = this.resolverUrlMarca(p.marca);
+                        if (uMarca) urlsUnicas.add(uMarca);
+                    }
+                    if (cols.imagen) {
+                        const cod = String(p.codigo || "").trim();
+                        const imgExcel = String(p.imagen || "").trim();
+                        const listaCandidatos = [];
+
+                        if (imgExcel) listaCandidatos.push(SupabaseService.getImageUrl(imgExcel));
+                        if (cod) {
+                            [`${cod}.jpg`, `${cod}.png`, `${cod}.jpeg`, `${cod}.webp`].forEach(nombreAlt => {
+                                const uAlt = SupabaseService.getImageUrl(nombreAlt);
+                                if (!listaCandidatos.includes(uAlt)) listaCandidatos.push(uAlt);
+                            });
+                        }
+
+                        candidatosPorProducto.set(cod, listaCandidatos);
+                        listaCandidatos.forEach(u => urlsUnicas.add(u));
+                    }
                 });
             });
 
             const cacheImagenes = new Map();
             const urlsArr = Array.from(urlsUnicas);
-            const LOTE_IMG = 15;
+            const LOTE_IMG = 20;
             for (let i = 0; i < urlsArr.length; i += LOTE_IMG) {
                 const lote = urlsArr.slice(i, i + LOTE_IMG);
+                const stepEl = document.getElementById("pdf-step-txt");
+                if (stepEl) stepEl.textContent = `Verificando imágenes (${Math.min(i + LOTE_IMG, urlsArr.length)} de ${urlsArr.length})...`;
+                const resultados = await Promise.all(lote.map(u => this.cargarImagenBase64(u)));
+                lote.forEach((u, idx) => {
+                    if (resultados[idx]) cacheImagenes.set(u, resultados[idx]);
+                });
+            }
+
+            // Resolver la primera imagen válida encontrada para cada producto
+            const imagenResueltaPorCodigo = new Map();
+            candidatosPorProducto.forEach((listaUrls, cod) => {
+                const valida = listaUrls.map(u => cacheImagenes.get(u)).find(Boolean);
+                if (valida) imagenResueltaPorCodigo.set(cod, valida);
+            });
+
                 const stepEl = document.getElementById("pdf-step-txt");
                 if (stepEl) stepEl.textContent = `Procesando imágenes (${Math.min(i + LOTE_IMG, urlsArr.length)} de ${urlsArr.length})...`;
                 const resultados = await Promise.all(lote.map(u => this.cargarImagenBase64(u)));
@@ -351,8 +386,7 @@ const PDFGenerator = {
                     }
 
                     if (colKey === "imagen") {
-                        const urlI = SupabaseService.getImageUrl(p.imagen || `${p.codigo}.jpg`);
-                        const imgObj = cacheImagenes.get(urlI);
+                        const imgObj = imagenResueltaPorCodigo.get(String(p.codigo || "").trim());
                         if (imgObj && imgObj.dataUrl) {
                             const maxW = Math.min(31, cell.width - 4);
                             const maxH = Math.min(29, cell.height - 4);
@@ -405,3 +439,4 @@ const PDFGenerator = {
         }
     }
 };
+
