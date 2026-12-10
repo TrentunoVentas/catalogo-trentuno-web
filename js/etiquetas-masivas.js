@@ -10,8 +10,8 @@
     const seleccionados = new Set();
 
     const obtenerCredencialesSupabase = () => {
-        return { url: "", key: "" };
-    };
+    return { url: "", key: "" };
+};
 
     const sincronizarProductosEnMemoria = (codigos, cambios) => {
         const setCod = new Set(codigos.map(c => String(c).trim()));
@@ -29,60 +29,57 @@
     };
 
     const aplicarEtiquetasMasivas = async (cambios) => {
-        const codigos = Array.from(seleccionados);
-        if (codigos.length === 0) return;
+    const codigos = Array.from(seleccionados);
+    if (codigos.length === 0) return;
 
-        const { url, key } = obtenerCredencialesSupabase();
-        const barra = document.getElementById("barra-edicion-masiva");
-        const estadoEl = document.getElementById("masiva-estado-txt");
-        if (estadoEl) estadoEl.textContent = `Actualizando ${codigos.length} producto(s)...`;
-        if (barra) barra.style.opacity = "0.75";
+    const { url, key } = obtenerCredencialesSupabase();
+    const barra = document.getElementById("barra-edicion-masiva");
+    const estadoEl = document.getElementById("masiva-estado-txt");
+    if (estadoEl) estadoEl.textContent = `Actualizando ${codigos.length} producto(s)...`;
+    if (barra) barra.style.opacity = "0.75";
 
-        try {
-            let actualizadoOk = false;
-
-            if (typeof SupabaseService !== "undefined") {
-                if (typeof SupabaseService.actualizarProducto === "function") {
-                    for (const cod of codigos) await SupabaseService.actualizarProducto(cod, cambios);
-                    actualizadoOk = true;
-                } else if (typeof SupabaseService.updateProducto === "function") {
-                    for (const cod of codigos) await SupabaseService.updateProducto(cod, cambios);
-                    actualizadoOk = true;
-                }
-            }
-
-            if (!actualizadoOk && url) {
-                const headers = { "Content-Type": "application/json", "Prefer": "return=minimal" };
-                if (key) {
-                    headers["apikey"] = key;
-                    headers["Authorization"] = `Bearer ${key}`;
-                }
-                for (let i = 0; i < codigos.length; i += 40) {
-                    const lote = codigos.slice(i, i + 40).map(c => `"${encodeURIComponent(c)}"`).join(",");
-                    const resp = await fetch(`${url}/rest/v1/productos?codigo=in.(${lote})`, {
-                        method: "PATCH",
-                        headers,
-                        body: JSON.stringify(cambios)
-                    });
-                    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                }
-                actualizadoOk = true;
-            }
-
-            if (actualizadoOk) {
-                sincronizarProductosEnMemoria(codigos, cambios);
-                seleccionados.clear();
-                actualizarBarraMasiva();
-                if (estadoEl) estadoEl.textContent = `Guardado en Supabase (${codigos.length} producto(s)).`;
-                refrescarTablaGestor(codigos, cambios);
-            }
-        } catch (err) {
-            console.error("Error en edición masiva:", err);
-            if (estadoEl) estadoEl.textContent = `Error al guardar (${err.message || "revisa consola"}).`;
-        } finally {
-            if (barra) barra.style.opacity = "1";
+    try {
+        if (!url || !key) {
+            throw new Error("Faltan URL o clave de Supabase");
         }
-    };
+
+        const headers = {
+            "Content-Type": "application/json",
+            "apikey": key,
+            "Authorization": `Bearer ${key}`,
+            "Prefer": "return=minimal"
+        };
+
+        let guardados = 0;
+        // Actualizar en lotes limpios usando comillas escapadas sin encodeURIComponent interno
+        for (let i = 0; i < codigos.length; i += 25) {
+            const loteRaw = codigos.slice(i, i + 25).map(c => `"${String(c).replace(/"/g, '\\"')}"`).join(",");
+            const endpoint = `${url}/rest/v1/productos?codigo=in.(${encodeURIComponent(loteRaw)})`;
+            const resp = await fetch(endpoint, {
+                method: "PATCH",
+                headers,
+                body: JSON.stringify(cambios)
+            });
+
+            if (!resp.ok) {
+                const errTxt = await resp.text().catch(() => "");
+                throw new Error(`Supabase ${resp.status}: ${errTxt || resp.statusText}`);
+            }
+            guardados += codigos.slice(i, i + 25).length;
+        }
+
+        sincronizarProductosEnMemoria(codigos, cambios);
+        seleccionados.clear();
+        actualizarBarraMasiva();
+        refrescarTablaGestor(codigos, cambios);
+        if (estadoEl) estadoEl.textContent = `Listo: ${guardados} producto(s) actualizados en Supabase.`;
+    } catch (err) {
+        console.error("Error en edición masiva:", err);
+        if (estadoEl) estadoEl.textContent = `Error: ${err.message || "no se pudo actualizar"}`;
+    } finally {
+        if (barra) barra.style.opacity = "1";
+    }
+};
 
     const refrescarTablaGestor = (codigos, cambios) => {
         const setCod = new Set(codigos);
@@ -276,4 +273,5 @@
         arrancar();
     }
 })();
+
 
