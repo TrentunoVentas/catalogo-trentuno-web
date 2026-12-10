@@ -90,7 +90,7 @@ window.addEventListener("load", () => {
     };
 
     // Detector inteligente del objeto cliente de Supabase dentro de window o SupabaseService
-    const obtenerClienteSupabase = () => {
+        const obtenerClienteSupabase = () => {
         if (typeof SupabaseService !== "undefined") {
             if (SupabaseService.client && typeof SupabaseService.client.from === "function") return SupabaseService.client;
             if (SupabaseService.db && typeof SupabaseService.db.from === "function") return SupabaseService.db;
@@ -100,11 +100,11 @@ window.addEventListener("load", () => {
                 if (val && typeof val === "object" && typeof val.from === "function") return val;
             }
         }
-        for (const key of Object.keys(window)) {
-            try {
-                const val = window[key];
-                if (val && typeof val === "object" && typeof val.from === "function" && val.auth) return val;
-            } catch (e) {}
+        if (window.supabase && typeof window.supabase.createClient === "function" && "" && "") {
+            if (!window._trentunoSupaClient) {
+                window._trentunoSupaClient = window.supabase.createClient("", "");
+            }
+            return window._trentunoSupaClient;
         }
         return null;
     };
@@ -289,5 +289,6 @@ window.addEventListener("load", () => {
         });
     }
 });
+
 
 
