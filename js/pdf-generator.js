@@ -128,7 +128,7 @@ const PDFGenerator = {
             if (!url) return resolve(null);
             const img = new Image();
             img.crossOrigin = "anonymous";
-            const timer = setTimeout(() => resolve(null), 4000);
+            const timer = setTimeout(() => resolve(null), 3500);
             img.onload = () => {
                 clearTimeout(timer);
                 try {
@@ -153,6 +153,20 @@ const PDFGenerator = {
         return String(texto || "").replace(/\r\n/g, "\n").split("\n").map(l => l.trim()).filter(Boolean).join("\n");
     },
 
+    async resolverPrimeraImagen(urlsCandidatas) {
+        for (const u of urlsCandidatas) {
+            if (!u) continue;
+            if (window._cacheImagenesTrentuno.has(u)) {
+                const cached = window._cacheImagenesTrentuno.get(u);
+                if (cached && cached.dataUrl) return u;
+                continue;
+            }
+            const loaded = await this.cargarImagenBase64(u);
+            if (loaded && loaded.dataUrl) return u;
+        }
+        return null;
+    },
+
     async exportarPDF(agrupado, opciones, cols) {
         const nombreArchivo = this.generarNombreArchivo(opciones);
         const fechaHoy = new Date().toLocaleDateString("es-VE");
@@ -175,28 +189,30 @@ const PDFGenerator = {
                 if (!mapaSinExt.has(sinExt)) mapaSinExt.set(sinExt, realName);
             });
 
-            const urlsUnicas = new Set();
-            const urlMarcaPorProd = new Map();
-            const urlImagenPorProd = new Map();
+            const exts = [".jpg", ".jpeg", ".png", ".webp"];
+            const candidatosMarcaPorProd = new Map();
+            const candidatosImgPorProd = new Map();
 
-            const resolverFlexible = (cands) => {
-                for (const c of cands) {
-                    if (!c) continue;
-                    const clean = String(c).trim();
-                    const lower = clean.toLowerCase();
-                    if (archivosReales.has(lower)) {
-                        return SupabaseService.getImageUrl(archivosReales.get(lower));
-                    }
-                    const baseLower = lower.replace(/\.[^/.]+$/, "");
-                    if (mapaSinExt.has(baseLower)) {
-                        return SupabaseService.getImageUrl(mapaSinExt.get(baseLower));
-                    }
+            const construirCandidatosConExt = (rawVal) => {
+                const clean = String(rawVal || "").trim();
+                if (!clean) return [];
+                const lower = clean.toLowerCase();
+                const out = [];
+
+                if (archivosReales.has(lower)) {
+                    out.push(SupabaseService.getImageUrl(archivosReales.get(lower)));
                 }
-                if (archivosReales.size === 0) {
-                    const fallback = cands.find(Boolean);
-                    if (fallback) return SupabaseService.getImageUrl(String(fallback).trim());
+                const baseLower = lower.replace(/\.[^/.]+$/, "");
+                if (mapaSinExt.has(baseLower)) {
+                    out.push(SupabaseService.getImageUrl(mapaSinExt.get(baseLower)));
                 }
-                return null;
+
+                if (/\.(jpg|jpeg|png|webp)$/i.test(clean)) {
+                    out.push(SupabaseService.getImageUrl(clean));
+                } else {
+                    exts.forEach(ext => out.push(SupabaseService.getImageUrl(`${clean}${ext}`)));
+                }
+                return Array.from(new Set(out));
             };
 
             Object.values(agrupado).forEach(lista => {
@@ -204,22 +220,44 @@ const PDFGenerator = {
                     const cod = String(p.codigo || "").trim();
                     if (cols.marca && p.marca) {
                         const mClean = String(p.marca).trim().replace(/\.[^/.]+$/, "");
-                        const uM = resolverFlexible([String(p.marca).trim(), mClean]);
-                        if (uM) { urlMarcaPorProd.set(cod, uM); urlsUnicas.add(uM); }
+                        candidatosMarcaPorProd.set(cod, construirCandidatosConExt(mClean));
                     }
                     if (cols.imagen) {
-                        const uI = resolverFlexible([String(p.imagen || "").trim(), cod]);
-                        if (uI) { urlImagenPorProd.set(cod, uI); urlsUnicas.add(uI); }
+                        const listaCands = [
+                            ...construirCandidatosConExt(p.imagen),
+                            ...construirCandidatosConExt(cod)
+                        ];
+                        candidatosImgPorProd.set(cod, Array.from(new Set(listaCands)));
                     }
                 });
             });
 
-            const pendientes = Array.from(urlsUnicas).filter(u => !window._cacheImagenesTrentuno.has(u));
-            for (let i = 0; i < pendientes.length; i += 25) {
-                const lote = pendientes.slice(i, i + 25);
+            const urlMarcaPorProd = new Map();
+            const urlImagenPorProd = new Map();
+
+            // Resolver primero los que ya están exactos en el inventario del bucket (sin probar extensiones a ciegas)
+            const pendientesResolver = [];
+            Object.values(agrupado).forEach(lista => {
+                lista.forEach(p => {
+                    const cod = String(p.codigo || "").trim();
+                    const cM = candidatosMarcaPorProd.get(cod) || [];
+                    const cI = candidatosImgPorProd.get(cod) || [];
+                    if (cM.length > 0) pendientesResolver.push({ tipo: "marca", cod, cands: cM });
+                    if (cI.length > 0) pendientesResolver.push({ tipo: "imagen", cod, cands: cI });
+                });
+            });
+
+            for (let i = 0; i < pendientesResolver.length; i += 15) {
+                const lote = pendientesResolver.slice(i, i + 15);
                 const stepEl = document.getElementById("pdf-step-txt");
-                if (stepEl) stepEl.textContent = `Descargando fotos existentes (${Math.min(i + 25, pendientes.length)} de ${pendientes.length})...`;
-                await Promise.all(lote.map(u => this.cargarImagenBase64(u)));
+                if (stepEl) stepEl.textContent = `Cargando fotos del catálogo (${Math.min(i + 15, pendientesResolver.length)} de ${pendientesResolver.length})...`;
+                await Promise.all(lote.map(async item => {
+                    const valida = await this.resolverPrimeraImagen(item.cands);
+                    if (valida) {
+                        if (item.tipo === "marca") urlMarcaPorProd.set(item.cod, valida);
+                        if (item.tipo === "imagen") urlImagenPorProd.set(item.cod, valida);
+                    }
+                }));
             }
 
             const stepEl = document.getElementById("pdf-step-txt");
