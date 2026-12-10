@@ -10,16 +10,6 @@
     const seleccionados = new Set();
 
     const obtenerCredencialesSupabase = () => {
-        if (window.CONFIG_SUPABASE && window.CONFIG_SUPABASE.url && window.CONFIG_SUPABASE.anonKey) {
-            return { url: window.CONFIG_SUPABASE.url, key: window.CONFIG_SUPABASE.anonKey };
-        }
-        const scripts = Array.from(document.querySelectorAll("script"));
-        for (const s of scripts) {
-            const txt = s.textContent || "";
-            const mUrl = txt.match(/https:\/\/[a-z0-9-]+\.supabase\.co/);
-            const mKey = txt.match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
-            if (mUrl && mKey) return { url: mUrl[0], key: mKey[0] };
-        }
         return { url: "", key: "" };
     };
 
@@ -286,3 +276,4 @@
         arrancar();
     }
 })();
+
