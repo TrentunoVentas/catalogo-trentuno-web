@@ -235,9 +235,19 @@ const PDFGenerator = {
                 lista.forEach(p => {
                     const cod = String(p.codigo || "").trim();
                     if (cols.marca && p.marca) {
-                        const mClean = String(p.marca).trim().replace(/\.[^/.]+$/, "");
-                        candidatosMarcaPorProd.set(cod, construirCandidatosConExt(mClean));
-                    }
+                            const mClean = String(p.marca).trim().replace(/\.[^/.]+$/, "");
+                            const mUpper = mClean.toUpperCase();
+                            const mLower = mClean.toLowerCase();
+                            const mCap = mLower.charAt(0).toUpperCase() + mLower.slice(1);
+                            const variantesMarca = [
+                                mClean,
+                                mCap,
+                                mUpper,
+                                mLower
+                            ];
+                            const allMarca = variantesMarca.flatMap(v => construirCandidatosConExt(v));
+                            candidatosMarcaPorProd.set(cod, Array.from(new Set(allMarca)));
+                        }
                     if (cols.imagen) {
                         const listaCands = [
                             ...construirCandidatosConExt(p.imagen),
@@ -433,3 +443,4 @@ const PDFGenerator = {
         }
     }
 };
+
