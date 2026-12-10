@@ -1,5 +1,5 @@
-﻿// Módulo independiente de Edición Masiva de Etiquetas (v10)
-// Barra flotante visible en el Gestor de Inventario Total al seleccionar productos
+﻿// Módulo independiente de Edición Masiva de Etiquetas (v11)
+// Sincronización precisa de badges (incluido NUEVO) y selección estable en el Gestor de Inventario Total
 (function () {
     const SVG = {
         etiqueta: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
@@ -154,8 +154,8 @@
     const resumirEtiquetasSeleccionadas = () => {
         const { conRepo, conNuevo, conLlegar, conOculto } = obtenerConteosSeleccion();
         const partes = [];
-        if (conRepo > 0) partes.push(`${conRepo} Reposición`);
         if (conNuevo > 0) partes.push(`${conNuevo} Nuevo`);
+        if (conRepo > 0) partes.push(`${conRepo} Reposición`);
         if (conLlegar > 0) partes.push(`${conLlegar} Por llegar`);
         if (conOculto > 0) partes.push(`${conOculto} Oculto`);
         return partes.length > 0 ? partes.join(" · ") : "Sin etiquetas activas";
@@ -173,7 +173,7 @@
             const sel = document.getElementById(id);
             const opt0 = sel && sel.options ? sel.options[0] : null;
             if (opt0) {
-                opt0.textContent = total > 0 && count > 0 ? `${base} (${count}/${total})` : base;
+                opt0.textContent = total > 0 ? `${base} (${count}/${total})` : base;
             }
         });
     };
@@ -208,8 +208,32 @@
         barra.style.display = "flex";
     };
 
+    const encontrarCeldaEtiquetas = (tr) => {
+        const celdas = Array.from(tr.children);
+        for (const td of celdas) {
+            if (td.querySelector("input.chk-masiva-prod")) continue;
+            if (td.querySelector("img")) continue;
+            if (/Editar/i.test(td.textContent) || td.querySelector("button")) continue;
+            const spansBadge = Array.from(td.querySelectorAll("span"));
+            if (spansBadge.some(sp => /^(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO)$/i.test(sp.textContent.trim()))) {
+                return td;
+            }
+        }
+        return celdas.find(td => {
+            if (td.querySelector("input.chk-masiva-prod") || td.querySelector("img") || td.querySelector("button")) return false;
+            const txt = td.textContent.trim();
+            return txt === "" || /^(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO)(\s+(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO))*$/i.test(txt);
+        });
+    };
+
     const refrescarTablaGestor = (codigos, cambios) => {
         const setCod = new Set(codigos.map(c => String(c).trim()));
+        const listaProd = obtenerListaProductos();
+        const mapaProd = new Map();
+        listaProd.forEach(p => {
+            if (p && p.codigo) mapaProd.set(String(p.codigo).trim(), p);
+        });
+
         const filas = Array.from(document.querySelectorAll("table tbody tr")).filter(tr => !tr.closest("#seccion-preview-catalogo"));
         filas.forEach(tr => {
             const chk = tr.querySelector("input.chk-masiva-prod");
@@ -217,18 +241,19 @@
             if (!cod || !setCod.has(cod)) return;
             if (chk) chk.checked = false;
 
-            const celdas = Array.from(tr.children);
-            const celdaEtiq = celdas.find(td => {
-                const txt = td.textContent.trim();
-                return txt === "" || /^(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO)(\s+(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO))*$/i.test(txt);
-            });
+            const prodActual = mapaProd.get(cod) || {};
+            const esNuevo = cambios.nuevo !== undefined ? cambios.nuevo : Boolean(prodActual.nuevo);
+            const esRepo = cambios.reposicion !== undefined ? cambios.reposicion : Boolean(prodActual.reposicion);
+            const esLlegar = cambios.por_llegar !== undefined ? cambios.por_llegar : Boolean(prodActual.por_llegar);
+            const esOculto = cambios.ocultar_stock !== undefined ? cambios.ocultar_stock : Boolean(prodActual.ocultar_stock);
 
+            const celdaEtiq = encontrarCeldaEtiquetas(tr);
             if (celdaEtiq) {
                 const badges = [];
-                if (cambios.nuevo === true) badges.push(`<span style="background:#fee2e2;color:#b91c1c;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">NUEVO</span>`);
-                if (cambios.reposicion === true) badges.push(`<span style="background:#dcfce7;color:#15803d;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">REPOSICIÓN</span>`);
-                if (cambios.por_llegar === true) badges.push(`<span style="background:#e0f2fe;color:#0369a1;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">POR LLEGAR</span>`);
-                if (cambios.ocultar_stock === true) badges.push(`<span style="background:#e5e7eb;color:#374151;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">OCULTO</span>`);
+                if (esNuevo) badges.push(`<span style="background:#ef4444;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:0.3px;">NUEVO</span>`);
+                if (esRepo) badges.push(`<span style="background:#22c55e;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:0.3px;">REPOSICIÓN</span>`);
+                if (esLlegar) badges.push(`<span style="background:#3b82f6;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:0.3px;">POR LLEGAR</span>`);
+                if (esOculto) badges.push(`<span style="background:#374151;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:0.3px;">OCULTO</span>`);
                 celdaEtiq.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${badges.join("")}</div>`;
             }
         });
@@ -289,7 +314,7 @@
                 estadoEl.textContent = `Listo: ${guardados} actualizado(s).`;
                 delete estadoEl.dataset.mensajeTemporal;
             }
-            setTimeout(actualizarBarraMasiva, 1500);
+            setTimeout(actualizarBarraMasiva, 1600);
         } catch (err) {
             console.error("Error en edición masiva:", err);
             if (estadoEl) {
@@ -313,7 +338,7 @@
         if (document.getElementById("barra-edicion-masiva")) return;
         const barra = document.createElement("div");
         barra.id = "barra-edicion-masiva";
-        barra.style.cssText = "display:none; position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:99999; width:min(96vw, 1120px); flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:#1F2421; color:#ffffff; padding:11px 16px; border-radius:10px; box-shadow:0 10px 28px rgba(0,0,0,0.45); border:1px solid #435B34; font-family:Arial,sans-serif; font-size:12px;";
+        barra.style.cssText = "display:none; position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:99999; width:min(96vw, 1140px); flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:#1F2421; color:#ffffff; padding:11px 16px; border-radius:10px; box-shadow:0 10px 28px rgba(0,0,0,0.45); border:1px solid #435B34; font-family:Arial,sans-serif; font-size:12px;";
         barra.innerHTML = `
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span style="color:#B3D2B5; display:inline-flex; align-items:center;">${SVG.etiqueta}</span>
@@ -372,7 +397,7 @@
                 const st = document.getElementById("masiva-estado-txt");
                 if (st) {
                     st.dataset.mensajeTemporal = "1";
-                    st.textContent = "Elige Marcar o Quitar en alguna etiqueta.";
+                    st.textContent = "Elige Marcar o Quitar en alguna etiqueta (ej. Nuevo).";
                 }
                 return;
             }
