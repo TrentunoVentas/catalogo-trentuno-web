@@ -250,7 +250,9 @@
                     const mLower = marcaClean.toLowerCase();
                     const mCap = mLower.charAt(0).toUpperCase() + mLower.slice(1);
                     const urlMarca = resolverImgPreview(marcaClean, [mCap, marcaClean.toUpperCase(), mLower]);
-                    const urlProd = resolverImgPreview(p.imagen, [cod]);
+                                        const codUpper = cod.toUpperCase();
+                    const codLower = cod.toLowerCase();
+                    const urlProd = resolverImgPreview(p.imagen, [cod, codUpper, codLower]);
 
                     html += `<tr style="background:#ffffff;">`;
                     if (cols.marca) {
@@ -269,7 +271,7 @@
                                 ${p.reposicion ? `<span style="background:#A9DFBF; color:#145A32; font-size:8px; font-weight:700; padding:1px 4px; border-radius:2px;">REPOSICIÓN</span>` : ""}
                                 ${p.por_llegar ? `<span style="background:#5D6D7E; color:white; font-size:8px; font-weight:700; padding:1px 4px; border-radius:2px;">POR LLEGAR</span>` : ""}
                             </div>
-                            ${urlProd ? `<img src="${urlProd}" style="max-width:95px; max-height:85px; object-fit:contain; margin:0 auto; display:block;" onerror="this.style.display='none';">` : ""}
+                            ${urlProd ? `<img src="${urlProd}" style="max-width:95px; max-height:85px; object-fit:contain; margin:0 auto; display:block;" onerror="if(!this.dataset.reintento){this.dataset.reintento='1';this.src=this.src.replace(/\.jpg$/i,'.JPG');}else if(this.dataset.reintento==='1'){this.dataset.reintento='2';this.src=this.src.replace(/\.JPG$/i,'.png');}else{this.style.display='none';}">` : ""}
                         </td>`;
                     }
                     if (cols.descripcion) {
@@ -363,3 +365,4 @@
         iniciarPrevisualizacion();
     }
 })();
+
