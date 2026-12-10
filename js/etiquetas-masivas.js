@@ -1,5 +1,5 @@
-﻿// Módulo independiente de Edición Masiva de Etiquetas (v7)
-// Actúa ÚNICAMENTE dentro del "GESTOR DE INVENTARIO TOTAL" y nunca en la vista previa del catálogo
+﻿// Módulo independiente de Edición Masiva de Etiquetas (v8)
+// Muestra el conteo real de etiquetas en los seleccionados y aplica cambios en Supabase
 (function () {
     const SVG = {
         etiqueta: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
@@ -44,6 +44,24 @@
             return resp;
         };
     }
+
+    const obtenerListaProductos = () => {
+        const candidatas = [window._productosPreviewCaptura, window.productosGlobal, window.allProducts, window.productos];
+        for (const arr of candidatas) {
+            if (Array.isArray(arr) && arr.length > 0) return arr;
+        }
+        for (const key of Object.keys(window)) {
+            if (key === "_productosPreviewCaptura") continue;
+            try {
+                const val = window[key];
+                if (Array.isArray(val) && val.length > 10 && val[0] && typeof val[0] === "object" && "codigo" in val[0]) {
+                    window._productosPreviewCaptura = val;
+                    return val;
+                }
+            } catch (_) {}
+        }
+        return [];
+    };
 
     const obtenerCredencialesSupabase = () => {
         let url = "";
@@ -92,11 +110,69 @@
         window.dispatchEvent(new Event("trentuno:productos-listos"));
     };
 
+    const resumirEtiquetasSeleccionadas = () => {
+        const lista = obtenerListaProductos();
+        const mapa = new Map();
+        lista.forEach(p => {
+            if (p && p.codigo) mapa.set(String(p.codigo).trim(), p);
+        });
+
+        let conRepo = 0;
+        let conNuevo = 0;
+        let conLlegar = 0;
+        let conOculto = 0;
+
+        seleccionados.forEach(cod => {
+            const p = mapa.get(String(cod).trim());
+            if (p) {
+                if (p.reposicion) conRepo++;
+                if (p.nuevo) conNuevo++;
+                if (p.por_llegar) conLlegar++;
+                if (p.ocultar_stock) conOculto++;
+            } else {
+                const fila = Array.from(document.querySelectorAll("table tbody tr")).find(tr => {
+                    const chk = tr.querySelector("input.chk-masiva-prod");
+                    return chk && String(chk.value).trim() === String(cod).trim();
+                });
+                if (fila) {
+                    const txt = fila.textContent.toUpperCase();
+                    if (txt.includes("REPOSICIÓN") || txt.includes("REPOSICION")) conRepo++;
+                    if (txt.includes("NUEVO")) conNuevo++;
+                    if (txt.includes("POR LLEGAR")) conLlegar++;
+                    if (txt.includes("OCULTO")) conOculto++;
+                }
+            }
+        });
+
+        const partes = [];
+        if (conRepo > 0) partes.push(`${conRepo} con Reposición`);
+        if (conNuevo > 0) partes.push(`${conNuevo} con Nuevo`);
+        if (conLlegar > 0) partes.push(`${conLlegar} Por llegar`);
+        if (conOculto > 0) partes.push(`${conOculto} Ocultos`);
+        return partes.length > 0 ? `Estado actual: ${partes.join(" · ")}` : "Sin etiquetas activas en selección";
+    };
+
+    const actualizarEstiloSelects = () => {
+        ["masiva-sel-nuevo", "masiva-sel-reposicion", "masiva-sel-porllegar", "masiva-sel-oculto"].forEach(id => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            const activo = sel.value !== "";
+            sel.style.borderColor = activo ? "#86efac" : "#4b5563";
+            sel.style.background = activo ? "#1e3a29" : "#2d332f";
+        });
+    };
+
     const actualizarBarraMasiva = () => {
         const barra = document.getElementById("barra-edicion-masiva");
         const countEl = document.getElementById("masiva-count-badge");
+        const estadoEl = document.getElementById("masiva-estado-txt");
         if (!barra) return;
         if (countEl) countEl.textContent = `${seleccionados.size} seleccionado${seleccionados.size === 1 ? "" : "s"}`;
+        if (estadoEl && seleccionados.size > 0) {
+            estadoEl.textContent = resumirEtiquetasSeleccionadas();
+        } else if (estadoEl) {
+            estadoEl.textContent = "";
+        }
         barra.style.display = seleccionados.size > 0 ? "flex" : "none";
     };
 
@@ -167,6 +243,11 @@
 
             sincronizarProductosEnMemoria(codigos, cambios);
             seleccionados.clear();
+            ["masiva-sel-nuevo", "masiva-sel-reposicion", "masiva-sel-porllegar", "masiva-sel-oculto"].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = "";
+            });
+            actualizarEstiloSelects();
             actualizarBarraMasiva();
             refrescarTablaGestor(codigos, cambios);
             if (estadoEl) estadoEl.textContent = `Listo: ${guardados} producto(s) actualizados en Supabase.`;
@@ -243,6 +324,10 @@
             `;
             tabla.parentNode.insertBefore(barra, tabla);
 
+            ["masiva-sel-nuevo", "masiva-sel-reposicion", "masiva-sel-porllegar", "masiva-sel-oculto"].forEach(id => {
+                document.getElementById(id)?.addEventListener("change", actualizarEstiloSelects);
+            });
+
             document.getElementById("btn-aplicar-etiquetas-masivas").addEventListener("click", () => {
                 const cambios = {};
                 const vNuevo = document.getElementById("masiva-sel-nuevo").value;
@@ -257,7 +342,7 @@
 
                 if (Object.keys(cambios).length === 0) {
                     const st = document.getElementById("masiva-estado-txt");
-                    if (st) st.textContent = "Elige al menos una etiqueta para marcar o quitar.";
+                    if (st) st.textContent = "Elige Marcar o Quitar en alguna etiqueta (ej. Reposición) antes de Aplicar.";
                     return;
                 }
                 aplicarEtiquetasMasivas(cambios);
@@ -265,6 +350,11 @@
 
             document.getElementById("btn-limpiar-seleccion-masiva").addEventListener("click", () => {
                 seleccionados.clear();
+                ["masiva-sel-nuevo", "masiva-sel-reposicion", "masiva-sel-porllegar", "masiva-sel-oculto"].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = "";
+                });
+                actualizarEstiloSelects();
                 tabla.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
                 actualizarBarraMasiva();
             });
