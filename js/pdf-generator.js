@@ -1,4 +1,4 @@
-﻿// Motor PDF 100% Vectorial (jsPDF + AutoTable) - Réplica exacta de plantilla.html sin pixelado
+﻿// Motor PDF 100% Vectorial (jsPDF + AutoTable) con búsqueda inteligente en cascada de imágenes
 const PDFGenerator = {
     filtrarYAgrupar(productos, opciones) {
         const {
@@ -122,7 +122,6 @@ const PDFGenerator = {
         return SupabaseService.getImageUrl(`${m}.jpg`);
     },
 
-    // Cargar imagen en base64 conservando relación de aspecto real y alta calidad
     cargarImagenBase64(url) {
         return new Promise((resolve) => {
             if (!url) return resolve(null);
@@ -180,7 +179,7 @@ const PDFGenerator = {
         overlay.innerHTML = `<div style="font-size:16px; font-weight:bold; margin-bottom:8px; color:#B3D2B5;">Generando Catálogo Vectorial...</div><div id="pdf-step-txt" style="font-size:13px; color:#ddd;">Precargando imágenes y logos...</div>`;
 
         try {
-                        // 1. Precargar imágenes únicas con respaldo inteligente (Imagen del Excel -> Código.jpg -> Código.png)
+            // 1. Precargar imágenes con respaldo inteligente en cascada (Excel -> Código.jpg -> Código.png -> Código.jpeg)
             const urlsUnicas = new Set();
             const candidatosPorProducto = new Map();
 
@@ -229,25 +228,18 @@ const PDFGenerator = {
                 if (valida) imagenResueltaPorCodigo.set(cod, valida);
             });
 
-                const stepEl = document.getElementById("pdf-step-txt");
-                if (stepEl) stepEl.textContent = `Procesando imágenes (${Math.min(i + LOTE_IMG, urlsArr.length)} de ${urlsArr.length})...`;
-                const resultados = await Promise.all(lote.map(u => this.cargarImagenBase64(u)));
-                lote.forEach((u, idx) => cacheImagenes.set(u, resultados[idx]));
-            }
-
             const stepEl = document.getElementById("pdf-step-txt");
             if (stepEl) stepEl.textContent = "Construyendo páginas vectoriales...";
 
             const JsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
-            // A4: 210mm x 297mm, márgenes de 10mm (igual que @page { margin: 1cm; })
             const doc = new JsPDFClass({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
             const pageWidth = 210;
             const pageHeight = 297;
             const margin = 10;
-            const usableWidth = pageWidth - margin * 2; // 190mm
+            const usableWidth = pageWidth - margin * 2;
 
-            // 2. Banner verde superior solo en Página 1 (exacto a .header-banner de plantilla.html)
-            doc.setFillColor(67, 91, 52); // #435b34
+            // 2. Banner verde superior solo en Página 1
+            doc.setFillColor(67, 91, 52);
             doc.rect(margin, margin, usableWidth, 18, "F");
             doc.setTextColor(255, 255, 255);
             doc.setFont("helvetica", "bold");
@@ -256,7 +248,7 @@ const PDFGenerator = {
             doc.setFontSize(15);
             doc.text("TRENTUNO", pageWidth - margin - 7, margin + 11.5, { align: "right" });
 
-            // 3. Configurar columnas proporcionales a plantilla.html (12%, 15%, 25%, 38%, 10%, 10%)
+            // 3. Configurar columnas proporcionales
             const defCols = [];
             if (cols.marca) defCols.push({ key: "marca", header: "Marca", weight: 12 });
             if (cols.codigo) defCols.push({ key: "codigo", header: "Código", weight: 15 });
@@ -275,7 +267,7 @@ const PDFGenerator = {
                 };
             });
 
-            // 4. Construir filas de categorías y productos con altura mínima uniforme (33mm ≈ 125px)
+            // 4. Construir filas de categorías y productos
             const bodyRows = [];
             Object.entries(agrupado).forEach(([categoria, items]) => {
                 bodyRows.push([
@@ -283,7 +275,7 @@ const PDFGenerator = {
                         content: `${categoria.toUpperCase()}   | HERRAJES`,
                         colSpan: defCols.length,
                         styles: {
-                            fillColor: [11, 19, 26], // #0b131a
+                            fillColor: [11, 19, 26],
                             textColor: [255, 255, 255],
                             fontStyle: "bold",
                             fontSize: 9.5,
@@ -328,7 +320,7 @@ const PDFGenerator = {
                 });
             });
 
-            // 5. Renderizar tabla vectorial con AutoTable (encabezado negro repetido en cada hoja y bordes cerrados)
+            // 5. Renderizar tabla vectorial con AutoTable
             doc.autoTable({
                 startY: margin + 22,
                 margin: { top: margin, left: margin, right: margin, bottom: 14 },
@@ -338,7 +330,7 @@ const PDFGenerator = {
                 rowPageBreak: "avoid",
                 showHead: "everyPage",
                 headStyles: {
-                    fillColor: [17, 17, 17], // #111
+                    fillColor: [17, 17, 17],
                     textColor: [255, 255, 255],
                     fontStyle: "bold",
                     fontSize: 8.5,
@@ -349,9 +341,9 @@ const PDFGenerator = {
                     cellPadding: 2.2
                 },
                 bodyStyles: {
-                    lineColor: [34, 34, 34], // #222
+                    lineColor: [34, 34, 34],
                     lineWidth: 0.25,
-                    minCellHeight: cols.imagen ? 33 : 12, // Altura uniforme exacta (~125px) cuando hay imagen
+                    minCellHeight: cols.imagen ? 33 : 12,
                     valign: "middle",
                     cellPadding: 2
                 },
@@ -398,7 +390,7 @@ const PDFGenerator = {
                             doc.addImage(imgObj.dataUrl, "JPEG", x, y, drawW, drawH);
                         }
 
-                        // Dibujar badges vectoriales (NUEVO / REPOSICIÓN / POR LLEGAR) arriba a la izquierda sin recortes
+                        // Badges vectoriales
                         let badgeY = cell.y + 1.5;
                         const badgeX = cell.x + 1.5;
                         const drawBadge = (texto, r, g, b, tr, tg, tb) => {
@@ -421,7 +413,7 @@ const PDFGenerator = {
                 }
             });
 
-            // 6. Pie de página vectorial exacto en todas las hojas (Trentuno Herrajes - Fecha | Pág. X / Y)
+            // 6. Pie de página vectorial en todas las hojas
             const totalPages = doc.internal.getNumberOfPages();
             for (let i = 1; i <= totalPages; i++) {
                 doc.setPage(i);
@@ -439,4 +431,3 @@ const PDFGenerator = {
         }
     }
 };
-
