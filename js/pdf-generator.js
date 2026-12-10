@@ -168,36 +168,52 @@ const PDFGenerator = {
         overlay.innerHTML = `<div style="font-size:16px; font-weight:bold; margin-bottom:8px; color:#B3D2B5;">Generando Catálogo Vectorial...</div><div id="pdf-step-txt" style="font-size:13px; color:#ddd;">Consultando bucket IMAGENES...</div>`;
 
         try {
-            const archivosReales = await this.obtenerInventarioBucket();
+                        const archivosReales = await this.obtenerInventarioBucket();
+            const mapaSinExt = new Map();
+            archivosReales.forEach((realName, lowerName) => {
+                const sinExt = lowerName.replace(/\.[^/.]+$/, "");
+                if (!mapaSinExt.has(sinExt)) mapaSinExt.set(sinExt, realName);
+            });
+
             const urlsUnicas = new Set();
             const urlMarcaPorProd = new Map();
             const urlImagenPorProd = new Map();
 
-            if (archivosReales.size > 0) {
-                const resolver = (cands) => {
-                    for (const c of cands) {
-                        if (!c) continue;
-                        const exacto = archivosReales.get(c.trim().toLowerCase());
-                        if (exacto) return SupabaseService.getImageUrl(exacto);
+            const resolverFlexible = (cands) => {
+                for (const c of cands) {
+                    if (!c) continue;
+                    const clean = String(c).trim();
+                    const lower = clean.toLowerCase();
+                    if (archivosReales.has(lower)) {
+                        return SupabaseService.getImageUrl(archivosReales.get(lower));
                     }
-                    return null;
-                };
+                    const baseLower = lower.replace(/\.[^/.]+$/, "");
+                    if (mapaSinExt.has(baseLower)) {
+                        return SupabaseService.getImageUrl(mapaSinExt.get(baseLower));
+                    }
+                }
+                if (archivosReales.size === 0) {
+                    const fallback = cands.find(Boolean);
+                    if (fallback) return SupabaseService.getImageUrl(String(fallback).trim());
+                }
+                return null;
+            };
 
-                Object.values(agrupado).forEach(lista => {
-                    lista.forEach(p => {
-                        const cod = String(p.codigo || "").trim();
-                        if (cols.marca && p.marca) {
-                            const mClean = String(p.marca).trim().replace(/\.[^/.]+$/, "");
-                            const uM = resolver([String(p.marca).trim(), `${mClean}.jpg`, `${mClean}.png`]);
-                            if (uM) { urlMarcaPorProd.set(cod, uM); urlsUnicas.add(uM); }
-                        }
-                        if (cols.imagen) {
-                            const uI = resolver([String(p.imagen || "").trim(), `${cod}.jpg`, `${cod}.png`, `${cod}.jpeg`]);
-                            if (uI) { urlImagenPorProd.set(cod, uI); urlsUnicas.add(uI); }
-                        }
-                    });
+            Object.values(agrupado).forEach(lista => {
+                lista.forEach(p => {
+                    const cod = String(p.codigo || "").trim();
+                    if (cols.marca && p.marca) {
+                        const mClean = String(p.marca).trim().replace(/\.[^/.]+$/, "");
+                        const uM = resolverFlexible([String(p.marca).trim(), mClean]);
+                        if (uM) { urlMarcaPorProd.set(cod, uM); urlsUnicas.add(uM); }
+                    }
+                    if (cols.imagen) {
+                        const uI = resolverFlexible([String(p.imagen || "").trim(), cod]);
+                        if (uI) { urlImagenPorProd.set(cod, uI); urlsUnicas.add(uI); }
+                    }
                 });
-            }
+            });
+
 
             const pendientes = Array.from(urlsUnicas).filter(u => !window._cacheImagenesTrentuno.has(u));
             for (let i = 0; i < pendientes.length; i += 25) {
@@ -352,3 +368,4 @@ const PDFGenerator = {
         }
     }
 };
+
