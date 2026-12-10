@@ -261,8 +261,8 @@ const PDFGenerator = {
 
             // 2. Renderizar CADA PÁGINA por separado en jsPDF (evita límite de canvas en catálogos de 50+ hojas)
             const totalPaginas = paginas.length;
-            const { jsPDF } = window.jspdf;
-            const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+            const JsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
+            const pdf = new JsPDFClass({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
 
             for (let idx = 0; idx < totalPaginas; idx++) {
                 const numPag = idx + 1;
@@ -314,3 +314,4 @@ const PDFGenerator = {
         }
     }
 };
+
