@@ -162,7 +162,25 @@
         });
     };
 
-    const actualizarBarraMasiva = () => {
+            const actualizarEtiquetasEnSelectores = () => {
+            const { total, conRepo, conNuevo, conLlegar, conOculto } = obtenerConteosSeleccion();
+            const mapConfig = [
+                { id: "masiva-sel-nuevo", base: "Nuevo: Sin cambio", count: conNuevo },
+                { id: "masiva-sel-reposicion", base: "Reposición: Sin cambio", count: conRepo },
+                { id: "masiva-sel-porllegar", base: "Por llegar: Sin cambio", count: conLlegar },
+                { id: "masiva-sel-oculto", base: "Oculto: Sin cambio", count: conOculto }
+            ];
+            mapConfig.forEach(({ id, base, count }) => {
+                const sel = document.getElementById(id);
+                const opt0 = sel && sel.options ? sel.options[0] : null;
+                if (opt0) {
+                    opt0.textContent = total > 0 && count > 0 ? `${base} (${count}/${total})` : base;
+                }
+            });
+        };
+
+        const actualizarBarraMasiva = () => {
+            actualizarEtiquetasEnSelectores();
         const barra = document.getElementById("barra-edicion-masiva");
         const countEl = document.getElementById("masiva-count-badge");
         const estadoEl = document.getElementById("masiva-estado-txt");
@@ -426,3 +444,4 @@
         arrancar();
     }
 })();
+
