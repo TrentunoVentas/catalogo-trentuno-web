@@ -226,7 +226,21 @@
         });
     };
 
-    const refrescarTablaGestor = (codigos, cambios) => {
+            const extraerCodigoFila = (tr) => {
+            const chk = tr.querySelector("input.chk-masiva-prod");
+            if (chk && chk.value) return String(chk.value).trim();
+            const celdas = Array.from(tr.children);
+            for (const td of celdas) {
+                if (td.querySelector("input, img, button")) continue;
+                const txt = td.textContent.trim();
+                if (/^[A-Z0-9][A-Z0-9._-]{1,28}$/i.test(txt)) {
+                    return txt;
+                }
+            }
+            return "";
+        };
+
+        const refrescarTablaGestor = (codigos, cambios) => {
         const setCod = new Set(codigos.map(c => String(c).trim()));
         const listaProd = obtenerListaProductos();
         const mapaProd = new Map();
@@ -464,7 +478,7 @@
                 const t = td.textContent.trim();
                 return t.length > 0 && t.length < 30 && !/^\$/.test(t) && !/Editar/i.test(t) && !td.querySelector("img");
             });
-            const codigo = tdCodigo ? tdCodigo.textContent.trim() : "";
+            const codigo = extraerCodigoFila(tr);
             if (!codigo) return;
 
             const tdChk = document.createElement("td");
@@ -506,4 +520,5 @@
         arrancar();
     }
 })();
+
 
