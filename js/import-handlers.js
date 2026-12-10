@@ -225,7 +225,7 @@ window.addEventListener("load", () => {
     enlazarInputExcel("input-excel-estructura", "procesarEstructura");
     enlazarInputExcel("input-excel-stock", "procesarStockOdoo");
     enlazarInputExcel("input-excel-precios", "procesarPreciosOdoo");
-    // Subida masiva de imágenes al bucket IMAGENES de Supabase Storage
+        // Subida masiva de imágenes al bucket IMAGENES (vía SupabaseService o REST API directa)
     const inpFotos = document.getElementById("input-imagenes-masivo");
     if (inpFotos) {
         inpFotos.addEventListener("change", async (e) => {
@@ -233,9 +233,22 @@ window.addEventListener("load", () => {
             if (archivos.length === 0) return;
 
             const cliente = obtenerClienteSupabase();
-            if (!cliente || !cliente.storage) {
-                actualizarProgreso("Error de conexión", 100, "No se detectó Supabase Storage.", true);
-                ocultarProgresoDespues(5000);
+            const supaUrl = "";
+            const supaKey = "";
+
+            let metodoSubidaNativo = null;
+            if (typeof SupabaseService !== "undefined") {
+                for (const k of Object.keys(SupabaseService)) {
+                    if (typeof SupabaseService[k] === "function" && /subir|upload|imagen|image|foto/i.test(k) && !/url/i.test(k)) {
+                        metodoSubidaNativo = SupabaseService[k].bind(SupabaseService);
+                        break;
+                    }
+                }
+            }
+
+            if ((!cliente || !cliente.storage) && !metodoSubidaNativo && (!supaUrl || !supaKey)) {
+                actualizarProgreso("Error de conexión", 100, "No se encontraron credenciales de Supabase Storage.", true);
+                ocultarProgresoDespues(6000);
                 inpFotos.value = "";
                 return;
             }
@@ -243,52 +256,72 @@ window.addEventListener("load", () => {
             const total = archivos.length;
             let subidas = 0;
             let errores = 0;
-            const LOTE = 8; // Subir 8 imágenes simultáneas para máxima velocidad
+            let ultimoError = "";
+            const LOTE = 8;
 
             actualizarProgreso("Subiendo imágenes...", 5, `Preparando ${total} imágenes para Supabase...`);
 
             for (let i = 0; i < total; i += LOTE) {
                 const grupo = archivos.slice(i, i + LOTE);
                 await Promise.all(grupo.map(async (file) => {
+                    const nombreLimpio = file.name.trim();
                     try {
-                        // Conservar el nombre exacto del archivo (ej: HRE710-45.jpg, HOLZ.jpg)
-                        const nombreLimpio = file.name.trim();
-                        const { error } = await cliente.storage
-                            .from("IMAGENES")
-                            .upload(nombreLimpio, file, {
-                                cacheControl: "3600",
-                                upsert: true,
-                                contentType: file.type || "image/jpeg"
+                        if (cliente && cliente.storage) {
+                            const { error } = await cliente.storage
+                                .from("IMAGENES")
+                                .upload(nombreLimpio, file, {
+                                    cacheControl: "3600",
+                                    upsert: true,
+                                    contentType: file.type || "image/jpeg"
+                                });
+                            if (error) throw new Error(error.message);
+                        } else if (supaUrl && supaKey) {
+                            const endpoint = `${supaUrl}/storage/v1/object/IMAGENES/${encodeURIComponent(nombreLimpio)}`;
+                            const resp = await fetch(endpoint, {
+                                method: "POST",
+                                headers: {
+                                    "Authorization": `Bearer ${supaKey}`,
+                                    "apikey": supaKey,
+                                    "Content-Type": file.type || "image/jpeg",
+                                    "x-upsert": "true"
+                                },
+                                body: file
                             });
-                        if (error) {
-                            console.error("Error subiendo", nombreLimpio, error.message);
-                            errores++;
+                            if (!resp.ok) {
+                                const errData = await resp.json().catch(() => ({}));
+                                throw new Error(errData.message || errData.error || `HTTP ${resp.status}`);
+                            }
                         } else {
-                            subidas++;
+                            await metodoSubidaNativo(file, nombreLimpio);
                         }
+                        subidas++;
                     } catch (err) {
+                        console.error("Error subiendo", nombreLimpio, err.message);
+                        ultimoError = err.message;
                         errores++;
                     }
                 }));
 
                 const pct = Math.min(99, Math.round(((i + grupo.length) / total) * 100));
+                const txtErrores = errores > 0 ? ` (${errores} fallidas)` : "";
                 actualizarProgreso(
                     "Subiendo fotos a la nube...",
                     pct,
-                    `Completadas ${subidas} de ${total} imágenes${errores > 0 ? ` (${errores} fallidas)` : ""}...`
+                    `Completadas ${subidas} de ${total} imágenes${txtErrores}...`
                 );
             }
 
             if (errores === 0) {
-                actualizarProgreso("¡Fotos cargadas!", 100, `${subidas} imágenes subidas/actualizadas correctamente.`);
+                actualizarProgreso("¡Fotos cargadas!", 100, `${subidas} imágenes subidas/actualizadas en IMAGENES.`);
             } else {
-                actualizarProgreso("Carga con advertencias", 100, `Subidas: ${subidas} | Fallidas: ${errores} (revisa permisos RLS del bucket IMAGENES).`, true);
+                actualizarProgreso("Carga con advertencias", 100, `Subidas: ${subidas} | Fallidas: ${errores} (${ultimoError})`, true);
             }
-            ocultarProgresoDespues(7000);
+            ocultarProgresoDespues(8000);
             inpFotos.value = "";
         });
     }
 });
+
 
 
 
