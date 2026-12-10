@@ -126,20 +126,20 @@ const PDFGenerator = {
         const totalCols = Object.values(cols).filter(Boolean).length;
 
         let html = `
-        <div class="pdf-container" style="width: 190mm; margin: 0 auto;">
-            <div style="background-color: #435b34; color: white; padding: 20px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <div class="pdf-container" style="width: 184mm; margin: 0 auto; box-sizing: border-box;">
+            <div style="background-color: #435b34; color: white; padding: 20px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; box-sizing: border-box;">
                 <div style="font-size: 22px; font-weight: bold; letter-spacing: 1px;">LISTA DE PRODUCTOS</div>
                 <div style="font-size: 20px; font-weight: bold; letter-spacing: 2px;">TRENTUNO</div>
             </div>
-            <table class="pdf-table" style="width: 100%; border-collapse: collapse;">
+            <table class="pdf-table" style="width: 100%; table-layout: fixed; border-collapse: collapse; border: 1.5px solid #222; box-sizing: border-box;">
                 <thead style="display: table-header-group;">
                     <tr>
-                        ${cols.marca ? '<th style="width: 12%; background:#111; color:#fff; padding:6px; font-size:11px;">Marca</th>' : ''}
-                        ${cols.codigo ? '<th style="width: 15%; background:#111; color:#fff; padding:6px; font-size:11px;">Código</th>' : ''}
-                        ${cols.imagen ? '<th style="width: 25%; background:#111; color:#fff; padding:6px; font-size:11px;">Imagen</th>' : ''}
-                        ${cols.descripcion ? '<th style="width: 38%; background:#111; color:#fff; padding:6px; font-size:11px;">Descripción</th>' : ''}
-                        ${cols.precio ? '<th style="width: 10%; background:#111; color:#fff; padding:6px; font-size:11px;">Precio</th>' : ''}
-                        ${cols.cantidad ? '<th style="width: 10%; background:#111; color:#fff; padding:6px; font-size:11px;">Cantidad</th>' : ''}
+                        ${cols.marca ? '<th style="width: 12%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Marca</th>' : ''}
+                        ${cols.codigo ? '<th style="width: 15%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Código</th>' : ''}
+                        ${cols.imagen ? '<th style="width: 24%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Imagen</th>' : ''}
+                        ${cols.descripcion ? '<th style="width: 31%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Descripción</th>' : ''}
+                        ${cols.precio ? '<th style="width: 10%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Precio</th>' : ''}
+                        ${cols.cantidad ? '<th style="width: 8%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Cantidad</th>' : ''}
                     </tr>
                 </thead>
                 <tbody>`;
@@ -147,13 +147,14 @@ const PDFGenerator = {
         Object.entries(agrupado).forEach(([categoria, productos]) => {
             html += `
                 <tr class="pdf-cat-row" style="page-break-after: avoid; break-after: avoid;">
-                    <td colspan="${totalCols}" style="background-color: #0b131a; color: white; font-weight: bold; padding: 6px 12px; font-size: 12px; letter-spacing: 0.5px;">
+                    <td colspan="${totalCols}" style="background-color: #0b131a; color: white; font-weight: bold; padding: 6px 12px; font-size: 12px; letter-spacing: 0.5px; border: 1px solid #222;">
                         ${categoria.toUpperCase()} <span style="font-weight: normal; font-size: 10px; color: #aaa;">| HERRAJES</span>
                     </td>
                 </tr>`;
 
             productos.forEach(p => {
                 const urlMarca = this.resolverUrlMarca(p.marca);
+                const nombreMarcaLimpio = String(p.marca || "").replace(/\.[^/.]+$/, "").toUpperCase();
                 const imgNombre = p.imagen || `${p.codigo}.jpg`;
                 const urlImg = SupabaseService.getImageUrl(imgNombre);
                 const descHtml = String(p.descripcion || "").replace(/\n/g, "<br>");
@@ -163,8 +164,8 @@ const PDFGenerator = {
                 if (cols.marca) {
                     html += `<td style="text-align: center; vertical-align: middle; padding: 6px; border: 1px solid #222;">
                         ${urlMarca ? `
-                            <img src="${urlMarca}" crossorigin="anonymous" style="max-width: 75px; max-height: 45px; object-fit: contain; margin: 0 auto;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                            <span style="display:none; font-weight:bold; font-size:11px; color:#222;">${p.marca}</span>
+                            <img src="${urlMarca}" crossorigin="anonymous" style="max-width: 72px; max-height: 45px; object-fit: contain; margin: 0 auto;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                            <span style="display:none; font-weight:bold; font-size:11px; color:#222;">${nombreMarcaLimpio}</span>
                         ` : ''}
                     </td>`;
                 }
@@ -181,13 +182,13 @@ const PDFGenerator = {
                                 ${p.reposicion ? '<span style="background:#A9DFBF; color:#145A32; padding:2px 5px; border-radius:4px; font-size:6.5px; font-weight:bold;">REPOSICIÓN</span>' : ''}
                                 ${p.por_llegar ? '<span style="background:#5D6D7E; color:#fff; padding:2px 5px; border-radius:4px; font-size:6.5px; font-weight:bold;">POR LLEGAR</span>' : ''}
                             </div>
-                            <img src="${urlImg}" crossorigin="anonymous" style="max-width: 115px; max-height: 106px; object-fit: contain; display: block;" onerror="this.style.display='none'">
+                            <img src="${urlImg}" crossorigin="anonymous" style="max-width: 110px; max-height: 104px; object-fit: contain; display: block;" onerror="this.style.display='none'">
                         </div>
                     </td>`;
                 }
 
                 if (cols.descripcion) {
-                    html += `<td style="vertical-align: middle; padding: 6px 8px; font-size: 10.5px; line-height: 1.28; color: #333; border: 1px solid #222;">${descHtml}</td>`;
+                    html += `<td style="vertical-align: middle; padding: 6px 8px; font-size: 10.5px; line-height: 1.28; color: #333; border: 1px solid #222; word-wrap: break-word;">${descHtml}</td>`;
                 }
 
                 if (cols.precio) {
@@ -213,9 +214,8 @@ const PDFGenerator = {
         contenedor.innerHTML = this.construirHTML(agrupado, cols);
         contenedor.classList.remove("hidden");
 
-        // Máxima resolución sin compresión para fotos y logos nítidos
         const opt = {
-            margin: [10, 10, 14, 10],
+            margin: [10, 12, 14, 12],
             filename: nombreArchivo,
             image: { type: "jpeg", quality: 1.0 },
             html2canvas: { scale: 3, useCORS: true, logging: false, imageTimeout: 15000 },
@@ -231,8 +231,8 @@ const PDFGenerator = {
                 pdf.setFont("helvetica", "normal");
                 pdf.setFontSize(8);
                 pdf.setTextColor(85, 85, 85);
-                pdf.text(`Trentuno Herrajes - Fecha: ${fechaHoy}`, 10, 290);
-                pdf.text(`Pág. ${i} / ${totalPages}`, 200, 290, { align: "right" });
+                pdf.text(`Trentuno Herrajes - Fecha: ${fechaHoy}`, 12, 290);
+                pdf.text(`Pág. ${i} / ${totalPages}`, 198, 290, { align: "right" });
             }
         }).save();
 
