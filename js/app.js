@@ -67,6 +67,48 @@ const App = {
     },
 
     bindEvents() {
+        const btnPlantilla = document.getElementById("btn-descargar-plantilla");
+        if (btnPlantilla) {
+            btnPlantilla.addEventListener("click", () => {
+                ExcelSync.descargarPlantillaEstructura(this.productos || []);
+            });
+        }
+
+        const vincularBotonExcel = (btnId, inputId, metodoSync) => {
+            const btn = document.getElementById(btnId);
+            const inp = document.getElementById(inputId);
+            if (!btn || !inp) return;
+
+            btn.addEventListener("click", () => inp.click());
+            inp.addEventListener("change", async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                try {
+                    this.setEstado(`Procesando ${file.name}...`, "text-[#F1C1AA]");
+                    const { productos, resumen } = await ExcelSync[metodoSync](file, this.productos || []);
+                    if (productos.length === 0) {
+                        alert("No se encontraron códigos coincidentes con tu catálogo actual para actualizar.");
+                        this.setEstado("Sin cambios aplicados", "text-stone-300");
+                        inp.value = "";
+                        return;
+                    }
+                    await SupabaseService.guardarProductosMasivo(productos);
+                    await this.cargarDatos();
+                    this.setEstado(`✅ ${resumen}`, "text-[#B3D2B5]");
+                    alert(`Importación completada con éxito:\n${resumen}`);
+                } catch (err) {
+                    console.error(err);
+                    alert("Error: " + err.message);
+                    this.setEstado("Error en importación", "text-[#F1C1AA]");
+                } finally {
+                    inp.value = "";
+                }
+            });
+        };
+
+        vincularBotonExcel("btn-importar-estructura", "input-excel-estructura", "procesarEstructura");
+        vincularBotonExcel("btn-importar-stock", "input-excel-stock", "procesarStockOdoo");
+        vincularBotonExcel("btn-importar-precios", "input-excel-precios", "procesarPreciosOdoo");
         document.getElementById("filtro-categoria").addEventListener("change", (e) => {
             const seleccionados = Array.from(e.target.selectedOptions).map(o => o.value);
             const selSub = document.getElementById("filtro-subcategoria");
@@ -356,6 +398,7 @@ const App = {
 };
 
 document.addEventListener("DOMContentLoaded", () => App.init());
+
 
 
 
