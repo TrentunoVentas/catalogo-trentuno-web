@@ -1,16 +1,10 @@
-﻿// Motor PDF 100% Vectorial (jsPDF + AutoTable) con búsqueda inteligente en cascada de imágenes
+﻿window._cacheImagenesTrentuno = window._cacheImagenesTrentuno || new Map();
+
 const PDFGenerator = {
     filtrarYAgrupar(productos, opciones) {
         const {
-            listaPrecio,
-            almacenes,
-            omitirStock,
-            marcas,
-            categorias,
-            subcategoria,
-            soloNuevo,
-            soloReposicion,
-            soloPorLlegar
+            listaPrecio, almacenes, omitirStock, marcas, categorias,
+            subcategoria, soloNuevo, soloReposicion, soloPorLlegar
         } = opciones;
 
         const stockMap = new Map();
@@ -32,38 +26,30 @@ const PDFGenerator = {
                         const cantReq = parseFloat(cantStr) || 1;
                         const stockHijo = stockMap.get(codHijo.trim()) || 0;
                         return cantReq > 0 ? Math.floor(stockHijo / cantReq) : 0;
-                    } else {
-                        return stockMap.get(parte) || 0;
                     }
+                    return stockMap.get(parte) || 0;
                 });
-                if (disponibles.length > 0) {
-                    p.inventario_sumado = Math.min(...disponibles);
-                }
+                if (disponibles.length > 0) p.inventario_sumado = Math.min(...disponibles);
             }
         });
 
         const filtrados = itemsConStock.filter(p => {
             if (p.ocultar_stock) return false;
             if (!omitirStock && almacenes.length > 0 && p.inventario_sumado <= 0) return false;
-
             if (marcas.length > 0 && !marcas.includes("Todas")) {
                 const mProd = String(p.marca || "").replace(/\.[^/.]+$/, "").trim().toLowerCase();
                 if (!marcas.some(m => m.replace(/\.[^/.]+$/, "").trim().toLowerCase() === mProd)) return false;
             }
-
             if (categorias.length > 0 && !categorias.includes("Todas")) {
                 const cProd = String(p.categoria || "").trim().toLowerCase();
                 if (!categorias.some(c => c.trim().toLowerCase() === cProd)) return false;
             }
-
             if (subcategoria && subcategoria !== "Todas") {
                 if (String(p.subcategoria || "").trim().toLowerCase() !== subcategoria.trim().toLowerCase()) return false;
             }
-
             if (soloNuevo && !p.nuevo) return false;
             if (soloReposicion && !p.reposicion) return false;
             if (soloPorLlegar && !p.por_llegar) return false;
-
             return true;
         });
 
@@ -79,16 +65,10 @@ const PDFGenerator = {
         filtrados.forEach(p => {
             const cat = p.categoria || "SIN CATEGORÍA";
             if (!agrupado[cat]) agrupado[cat] = [];
-            
-            let precio = 0;
+            let precio = Number(p.general || 0);
             if (listaPrecio === "SF") precio = Number(p.sf || 0);
             else if (listaPrecio === "Fermaca") precio = Number(p.fermaca || 0);
-            else precio = Number(p.general || 0);
-
-            agrupado[cat].push({
-                ...p,
-                precio_final: precio
-            });
+            agrupado[cat].push({ ...p, precio_final: precio });
         });
 
         return { agrupado, total: filtrados.length };
@@ -96,11 +76,7 @@ const PDFGenerator = {
 
     generarNombreArchivo(opciones) {
         const hoy = new Date();
-        const dd = String(hoy.getDate()).padStart(2, "0");
-        const mm = String(hoy.getMonth() + 1).padStart(2, "0");
-        const yy = String(hoy.getFullYear()).slice(-2);
-        const fecha = `${dd}-${mm}-${yy}`;
-
+        const fecha = `${String(hoy.getDate()).padStart(2, "0")}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getFullYear()).slice(-2)}`;
         let prefijo = "(1) LISTA DE PRECIOS";
         if (opciones.listaPrecio === "SF") prefijo = "(2) LISTA DE PRECIOS";
         else if (opciones.listaPrecio === "Fermaca") prefijo = "(4) LISTA DE PRECIOS";
@@ -115,19 +91,44 @@ const PDFGenerator = {
         return centro ? `${prefijo} ${centro} (${fecha}).pdf` : `${prefijo} (${fecha}).pdf`;
     },
 
-    resolverUrlMarca(marca) {
-        if (!marca) return "";
-        const m = String(marca).trim();
-        if (m.match(/\.(jpg|jpeg|png|webp)$/i)) return SupabaseService.getImageUrl(m);
-        return SupabaseService.getImageUrl(`${m}.jpg`);
+    async obtenerInventarioBucket() {
+        const supaUrl = "";
+        const supaKey = "";
+        const mapa = new Map();
+        if (!supaUrl || !supaKey) return mapa;
+        try {
+            let offset = 0;
+            const limit = 1000;
+            while (true) {
+                const resp = await fetch(`${supaUrl}/storage/v1/object/list/IMAGENES`, {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${supaKey}`,
+                        "apikey": supaKey,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ prefix: "", limit, offset })
+                });
+                if (!resp.ok) break;
+                const lista = await resp.json();
+                if (!Array.isArray(lista) || lista.length === 0) break;
+                lista.forEach(item => {
+                    if (item && item.name && item.id) mapa.set(item.name.trim().toLowerCase(), item.name.trim());
+                });
+                if (lista.length < limit) break;
+                offset += limit;
+            }
+        } catch (_) {}
+        return mapa;
     },
 
     cargarImagenBase64(url) {
+        if (window._cacheImagenesTrentuno.has(url)) return Promise.resolve(window._cacheImagenesTrentuno.get(url));
         return new Promise((resolve) => {
             if (!url) return resolve(null);
             const img = new Image();
             img.crossOrigin = "anonymous";
-            const timer = setTimeout(() => resolve(null), 4000);
+            const timer = setTimeout(() => resolve(null), 3500);
             img.onload = () => {
                 clearTimeout(timer);
                 try {
@@ -138,30 +139,18 @@ const PDFGenerator = {
                     ctx.fillStyle = "#FFFFFF";
                     ctx.fillRect(0, 0, canvas.width, canvas.height);
                     ctx.drawImage(img, 0, 0);
-                    resolve({
-                        dataUrl: canvas.toDataURL("image/jpeg", 0.92),
-                        w: canvas.width,
-                        h: canvas.height
-                    });
-                } catch (e) {
-                    resolve(null);
-                }
+                    const res = { dataUrl: canvas.toDataURL("image/jpeg", 0.9), w: canvas.width, h: canvas.height };
+                    window._cacheImagenesTrentuno.set(url, res);
+                    resolve(res);
+                } catch (_) { resolve(null); }
             };
-            img.onerror = () => {
-                clearTimeout(timer);
-                resolve(null);
-            };
+            img.onerror = () => { clearTimeout(timer); resolve(null); };
             img.src = url;
         });
     },
 
     limpiarDescripcion(texto) {
-        return String(texto || "")
-            .replace(/\r\n/g, "\n")
-            .split("\n")
-            .map(linea => linea.trim())
-            .filter(Boolean)
-            .join("\n");
+        return String(texto || "").replace(/\r\n/g, "\n").split("\n").map(l => l.trim()).filter(Boolean).join("\n");
     },
 
     async exportarPDF(agrupado, opciones, cols) {
@@ -176,69 +165,55 @@ const PDFGenerator = {
             document.body.appendChild(overlay);
         }
         overlay.style.display = "flex";
-        overlay.innerHTML = `<div style="font-size:16px; font-weight:bold; margin-bottom:8px; color:#B3D2B5;">Generando Catálogo Vectorial...</div><div id="pdf-step-txt" style="font-size:13px; color:#ddd;">Precargando imágenes y logos...</div>`;
+        overlay.innerHTML = `<div style="font-size:16px; font-weight:bold; margin-bottom:8px; color:#B3D2B5;">Generando Catálogo Vectorial...</div><div id="pdf-step-txt" style="font-size:13px; color:#ddd;">Consultando bucket IMAGENES...</div>`;
 
         try {
-            // 1. Precargar imágenes con respaldo inteligente en cascada (Excel -> Código.jpg -> Código.png -> Código.jpeg)
+            const archivosReales = await this.obtenerInventarioBucket();
             const urlsUnicas = new Set();
-            const candidatosPorProducto = new Map();
+            const urlMarcaPorProd = new Map();
+            const urlImagenPorProd = new Map();
 
-            Object.values(agrupado).forEach(lista => {
-                lista.forEach(p => {
-                    if (cols.marca && p.marca) {
-                        const uMarca = this.resolverUrlMarca(p.marca);
-                        if (uMarca) urlsUnicas.add(uMarca);
+            if (archivosReales.size > 0) {
+                const resolver = (cands) => {
+                    for (const c of cands) {
+                        if (!c) continue;
+                        const exacto = archivosReales.get(c.trim().toLowerCase());
+                        if (exacto) return SupabaseService.getImageUrl(exacto);
                     }
-                    if (cols.imagen) {
+                    return null;
+                };
+
+                Object.values(agrupado).forEach(lista => {
+                    lista.forEach(p => {
                         const cod = String(p.codigo || "").trim();
-                        const imgExcel = String(p.imagen || "").trim();
-                        const listaCandidatos = [];
-
-                        if (imgExcel) listaCandidatos.push(SupabaseService.getImageUrl(imgExcel));
-                        if (cod) {
-                            [`${cod}.jpg`, `${cod}.png`, `${cod}.jpeg`, `${cod}.webp`].forEach(nombreAlt => {
-                                const uAlt = SupabaseService.getImageUrl(nombreAlt);
-                                if (!listaCandidatos.includes(uAlt)) listaCandidatos.push(uAlt);
-                            });
+                        if (cols.marca && p.marca) {
+                            const mClean = String(p.marca).trim().replace(/\.[^/.]+$/, "");
+                            const uM = resolver([String(p.marca).trim(), `${mClean}.jpg`, `${mClean}.png`]);
+                            if (uM) { urlMarcaPorProd.set(cod, uM); urlsUnicas.add(uM); }
                         }
-
-                        candidatosPorProducto.set(cod, listaCandidatos);
-                        listaCandidatos.forEach(u => urlsUnicas.add(u));
-                    }
-                });
-            });
-
-            const cacheImagenes = new Map();
-            const urlsArr = Array.from(urlsUnicas);
-            const LOTE_IMG = 20;
-            for (let i = 0; i < urlsArr.length; i += LOTE_IMG) {
-                const lote = urlsArr.slice(i, i + LOTE_IMG);
-                const stepEl = document.getElementById("pdf-step-txt");
-                if (stepEl) stepEl.textContent = `Verificando imágenes (${Math.min(i + LOTE_IMG, urlsArr.length)} de ${urlsArr.length})...`;
-                const resultados = await Promise.all(lote.map(u => this.cargarImagenBase64(u)));
-                lote.forEach((u, idx) => {
-                    if (resultados[idx]) cacheImagenes.set(u, resultados[idx]);
+                        if (cols.imagen) {
+                            const uI = resolver([String(p.imagen || "").trim(), `${cod}.jpg`, `${cod}.png`, `${cod}.jpeg`]);
+                            if (uI) { urlImagenPorProd.set(cod, uI); urlsUnicas.add(uI); }
+                        }
+                    });
                 });
             }
 
-            // Resolver la primera imagen válida encontrada para cada producto
-            const imagenResueltaPorCodigo = new Map();
-            candidatosPorProducto.forEach((listaUrls, cod) => {
-                const valida = listaUrls.map(u => cacheImagenes.get(u)).find(Boolean);
-                if (valida) imagenResueltaPorCodigo.set(cod, valida);
-            });
+            const pendientes = Array.from(urlsUnicas).filter(u => !window._cacheImagenesTrentuno.has(u));
+            for (let i = 0; i < pendientes.length; i += 25) {
+                const lote = pendientes.slice(i, i + 25);
+                const stepEl = document.getElementById("pdf-step-txt");
+                if (stepEl) stepEl.textContent = `Descargando fotos existentes (${Math.min(i + 25, pendientes.length)} de ${pendientes.length})...`;
+                await Promise.all(lote.map(u => this.cargarImagenBase64(u)));
+            }
 
             const stepEl = document.getElementById("pdf-step-txt");
             if (stepEl) stepEl.textContent = "Construyendo páginas vectoriales...";
 
             const JsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
             const doc = new JsPDFClass({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
-            const pageWidth = 210;
-            const pageHeight = 297;
-            const margin = 10;
-            const usableWidth = pageWidth - margin * 2;
+            const pageWidth = 210, pageHeight = 297, margin = 10, usableWidth = pageWidth - margin * 2;
 
-            // 2. Banner verde superior solo en Página 1
             doc.setFillColor(67, 91, 52);
             doc.rect(margin, margin, usableWidth, 18, "F");
             doc.setTextColor(255, 255, 255);
@@ -248,7 +223,6 @@ const PDFGenerator = {
             doc.setFontSize(15);
             doc.text("TRENTUNO", pageWidth - margin - 7, margin + 11.5, { align: "right" });
 
-            // 3. Configurar columnas proporcionales
             const defCols = [];
             if (cols.marca) defCols.push({ key: "marca", header: "Marca", weight: 12 });
             if (cols.codigo) defCols.push({ key: "codigo", header: "Código", weight: 15 });
@@ -267,60 +241,35 @@ const PDFGenerator = {
                 };
             });
 
-            // 4. Construir filas de categorías y productos
             const bodyRows = [];
             Object.entries(agrupado).forEach(([categoria, items]) => {
-                bodyRows.push([
-                    {
-                        content: `${categoria.toUpperCase()}   | HERRAJES`,
-                        colSpan: defCols.length,
-                        styles: {
-                            fillColor: [11, 19, 26],
-                            textColor: [255, 255, 255],
-                            fontStyle: "bold",
-                            fontSize: 9.5,
-                            halign: "left",
-                            valign: "middle",
-                            cellPadding: { top: 2.2, bottom: 2.2, left: 4, right: 4 },
-                            minCellHeight: 7
-                        }
+                bodyRows.push([{
+                    content: `${categoria.toUpperCase()}   | HERRAJES`,
+                    colSpan: defCols.length,
+                    styles: {
+                        fillColor: [11, 19, 26], textColor: [255, 255, 255], fontStyle: "bold",
+                        fontSize: 9.5, halign: "left", valign: "middle",
+                        cellPadding: { top: 2.2, bottom: 2.2, left: 4, right: 4 }, minCellHeight: 7
                     }
-                ]);
-
+                }]);
                 items.forEach(p => {
-                    const row = defCols.map(c => {
-                        if (c.key === "marca") {
-                            return { content: "", rawProd: p, colKey: "marca" };
-                        }
-                        if (c.key === "codigo") {
-                            return { content: String(p.codigo || ""), styles: { fontStyle: "bold", fontSize: 8.5, textColor: [20, 20, 20] } };
-                        }
-                        if (c.key === "imagen") {
-                            return { content: "", rawProd: p, colKey: "imagen" };
-                        }
+                    bodyRows.push(defCols.map(c => {
+                        if (c.key === "marca") return { content: "", rawProd: p, colKey: "marca" };
+                        if (c.key === "codigo") return { content: String(p.codigo || ""), styles: { fontStyle: "bold", fontSize: 8.5, textColor: [20, 20, 20] } };
+                        if (c.key === "imagen") return { content: "", rawProd: p, colKey: "imagen" };
                         if (c.key === "descripcion") {
                             return {
                                 content: this.limpiarDescripcion(p.descripcion),
-                                styles: {
-                                    fontSize: 7.8,
-                                    textColor: [40, 40, 40],
-                                    cellPadding: { top: 2.5, bottom: 2.5, left: 2.8, right: 2.8 }
-                                }
+                                styles: { fontSize: 7.8, textColor: [40, 40, 40], cellPadding: { top: 2.5, bottom: 2.5, left: 2.8, right: 2.8 } }
                             };
                         }
-                        if (c.key === "precio") {
-                            return { content: `$ ${p.precio_final.toFixed(2)}`, styles: { fontStyle: "bold", fontSize: 8.5, textColor: [20, 20, 20] } };
-                        }
-                        if (c.key === "cantidad") {
-                            return { content: String(p.cantidad || 1), styles: { fontStyle: "bold", fontSize: 8.5, textColor: [20, 20, 20] } };
-                        }
+                        if (c.key === "precio") return { content: `$ ${p.precio_final.toFixed(2)}`, styles: { fontStyle: "bold", fontSize: 8.5, textColor: [20, 20, 20] } };
+                        if (c.key === "cantidad") return { content: String(p.cantidad || 1), styles: { fontStyle: "bold", fontSize: 8.5, textColor: [20, 20, 20] } };
                         return "";
-                    });
-                    bodyRows.push(row);
+                    }));
                 });
             });
 
-            // 5. Renderizar tabla vectorial con AutoTable
             doc.autoTable({
                 startY: margin + 22,
                 margin: { top: margin, left: margin, right: margin, bottom: 14 },
@@ -330,75 +279,50 @@ const PDFGenerator = {
                 rowPageBreak: "avoid",
                 showHead: "everyPage",
                 headStyles: {
-                    fillColor: [17, 17, 17],
-                    textColor: [255, 255, 255],
-                    fontStyle: "bold",
-                    fontSize: 8.5,
-                    halign: "center",
-                    valign: "middle",
-                    lineColor: [34, 34, 34],
-                    lineWidth: 0.25,
-                    cellPadding: 2.2
+                    fillColor: [17, 17, 17], textColor: [255, 255, 255], fontStyle: "bold",
+                    fontSize: 8.5, halign: "center", valign: "middle", lineColor: [34, 34, 34], lineWidth: 0.25, cellPadding: 2.2
                 },
                 bodyStyles: {
-                    lineColor: [34, 34, 34],
-                    lineWidth: 0.25,
-                    minCellHeight: cols.imagen ? 33 : 12,
-                    valign: "middle",
-                    cellPadding: 2
+                    lineColor: [34, 34, 34], lineWidth: 0.25, minCellHeight: cols.imagen ? 33 : 12, valign: "middle", cellPadding: 2
                 },
                 columnStyles,
                 didDrawCell: (data) => {
                     if (data.section !== "body" || !data.cell.raw || !data.cell.raw.rawProd) return;
                     const p = data.cell.raw.rawProd;
+                    const cod = String(p.codigo || "").trim();
                     const colKey = data.cell.raw.colKey;
                     const cell = data.cell;
 
                     if (colKey === "marca") {
-                        const urlM = this.resolverUrlMarca(p.marca);
-                        const imgObj = cacheImagenes.get(urlM);
+                        const uM = urlMarcaPorProd.get(cod);
+                        const imgObj = uM ? window._cacheImagenesTrentuno.get(uM) : null;
                         if (imgObj && imgObj.dataUrl) {
-                            const maxW = Math.min(20, cell.width - 4);
-                            const maxH = Math.min(12, cell.height - 4);
-                            const ratio = Math.min(maxW / imgObj.w, maxH / imgObj.h);
-                            const drawW = imgObj.w * ratio;
-                            const drawH = imgObj.h * ratio;
-                            const x = cell.x + (cell.width - drawW) / 2;
-                            const y = cell.y + (cell.height - drawH) / 2;
-                            doc.addImage(imgObj.dataUrl, "JPEG", x, y, drawW, drawH);
+                            const ratio = Math.min(Math.min(20, cell.width - 4) / imgObj.w, Math.min(12, cell.height - 4) / imgObj.h);
+                            const drawW = imgObj.w * ratio, drawH = imgObj.h * ratio;
+                            doc.addImage(imgObj.dataUrl, "JPEG", cell.x + (cell.width - drawW) / 2, cell.y + (cell.height - drawH) / 2, drawW, drawH);
                         } else {
                             const marcaTxt = String(p.marca || "").replace(/\.[^/.]+$/, "").toUpperCase();
                             if (marcaTxt) {
-                                doc.setFont("helvetica", "bold");
-                                doc.setFontSize(8.5);
-                                doc.setTextColor(30, 30, 30);
+                                doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(30, 30, 30);
                                 doc.text(marcaTxt, cell.x + cell.width / 2, cell.y + cell.height / 2 + 1, { align: "center" });
                             }
                         }
                     }
 
                     if (colKey === "imagen") {
-                        const imgObj = imagenResueltaPorCodigo.get(String(p.codigo || "").trim());
+                        const uI = urlImagenPorProd.get(cod);
+                        const imgObj = uI ? window._cacheImagenesTrentuno.get(uI) : null;
                         if (imgObj && imgObj.dataUrl) {
-                            const maxW = Math.min(31, cell.width - 4);
-                            const maxH = Math.min(29, cell.height - 4);
-                            const ratio = Math.min(maxW / imgObj.w, maxH / imgObj.h);
-                            const drawW = imgObj.w * ratio;
-                            const drawH = imgObj.h * ratio;
-                            const x = cell.x + (cell.width - drawW) / 2;
-                            const y = cell.y + (cell.height - drawH) / 2;
-                            doc.addImage(imgObj.dataUrl, "JPEG", x, y, drawW, drawH);
+                            const ratio = Math.min(Math.min(31, cell.width - 4) / imgObj.w, Math.min(29, cell.height - 4) / imgObj.h);
+                            const drawW = imgObj.w * ratio, drawH = imgObj.h * ratio;
+                            doc.addImage(imgObj.dataUrl, "JPEG", cell.x + (cell.width - drawW) / 2, cell.y + (cell.height - drawH) / 2, drawW, drawH);
                         }
 
-                        // Badges vectoriales
                         let badgeY = cell.y + 1.5;
                         const badgeX = cell.x + 1.5;
                         const drawBadge = (texto, r, g, b, tr, tg, tb) => {
-                            doc.setFont("helvetica", "bold");
-                            doc.setFontSize(5.2);
-                            const txtW = doc.getTextWidth(texto);
-                            const boxW = txtW + 2.6;
-                            const boxH = 3.2;
+                            doc.setFont("helvetica", "bold"); doc.setFontSize(5.2);
+                            const boxW = doc.getTextWidth(texto) + 2.6, boxH = 3.2;
                             doc.setFillColor(r, g, b);
                             doc.roundedRect(badgeX, badgeY, boxW, boxH, 0.8, 0.8, "F");
                             doc.setTextColor(tr, tg, tb);
@@ -413,13 +337,10 @@ const PDFGenerator = {
                 }
             });
 
-            // 6. Pie de página vectorial en todas las hojas
             const totalPages = doc.internal.getNumberOfPages();
             for (let i = 1; i <= totalPages; i++) {
                 doc.setPage(i);
-                doc.setFont("helvetica", "normal");
-                doc.setFontSize(7.5);
-                doc.setTextColor(85, 85, 85);
+                doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(85, 85, 85);
                 doc.text(`Trentuno Herrajes - Fecha: ${fechaHoy}`, margin, pageHeight - 6);
                 doc.text(`Pág. ${i} / ${totalPages}`, pageWidth - margin, pageHeight - 6, { align: "right" });
             }
@@ -431,5 +352,3 @@ const PDFGenerator = {
         }
     }
 };
-
-
