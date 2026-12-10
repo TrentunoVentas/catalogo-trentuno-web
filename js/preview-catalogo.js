@@ -1,36 +1,90 @@
-﻿// Módulo independiente de Previsualización en Vivo del Catálogo (no altera pdf-generator.js ni app.js)
+﻿// Módulo independiente de Previsualización en Vivo con iconos SVG vectoriales
+// (No modifica app.js ni pdf-generator.js)
 (function () {
+    const SVG = {
+        ojo: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+        documento: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+        cerrar: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+    };
+
+    // Captura pasiva de los productos recibidos desde Supabase via fetch
+    window._productosPreviewCaptura = window._productosPreviewCaptura || [];
+    if (!window._fetchPreviewInstalado && typeof window.fetch === "function") {
+        window._fetchPreviewInstalado = true;
+        const fetchOriginal = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+            const resp = await fetchOriginal(...args);
+            try {
+                const reqUrl = typeof args[0] === "string" ? args[0] : (args[0]?.url || "");
+                if (reqUrl.includes("/rest/v1/productos") && resp.ok) {
+                    const clon = resp.clone();
+                    clon.json().then(data => {
+                        if (Array.isArray(data) && data.length > 0 && data[0] && "codigo" in data[0]) {
+                            window._productosPreviewCaptura = data;
+                            window.dispatchEvent(new Event("trentuno:productos-listos"));
+                        }
+                    }).catch(() => {});
+                }
+            } catch (_) {}
+            return resp;
+        };
+    }
+
+    const obtenerProductosMemoria = () => {
+        if (Array.isArray(window._productosPreviewCaptura) && window._productosPreviewCaptura.length > 0) {
+            return window._productosPreviewCaptura;
+        }
+        for (const key of Object.keys(window)) {
+            if (key === "_productosPreviewCaptura") continue;
+            try {
+                const val = window[key];
+                if (Array.isArray(val) && val.length > 20 && val[0] && typeof val[0] === "object" && "codigo" in val[0]) {
+                    window._productosPreviewCaptura = val;
+                    return val;
+                }
+            } catch (_) {}
+        }
+        return [];
+    };
+
     const iniciarPrevisualizacion = () => {
-        const btnGenerar = document.getElementById("btn-generar-pdf") || Array.from(document.querySelectorAll("button")).find(b => /Generar Catálogo PDF/i.test(b.textContent));
+        const btnGenerar = Array.from(document.querySelectorAll("button")).find(b => /Generar Catálogo PDF/i.test(b.textContent));
         if (!btnGenerar) return;
 
-        // Buscar el contenedor principal del panel de configuración
-        const panelConfig = btnGenerar.closest("section, .bg-white, .rounded-xl, .shadow") || btnGenerar.parentElement.parentElement;
-        if (!panelConfig || document.getElementById("seccion-preview-catalogo")) return;
+        // Buscar la tarjeta contenedora principal de CONFIGURACIÓN Y EXPORTACIÓN DE CATÁLOGO PDF
+        const encabezadoConfig = Array.from(document.querySelectorAll("div, h2, h3, span")).find(el =>
+            /CONFIGURACI[ÓO]N Y EXPORTACI[ÓO]N DE CAT[ÁA]LOGO PDF/i.test(el.textContent) && el.textContent.trim().length < 80
+        );
+        const tarjetaPrincipal = encabezadoConfig
+            ? (encabezadoConfig.closest("div.bg-white, div.rounded-xl, div.rounded-lg, section, article") || btnGenerar.closest("div.bg-white, div.rounded-xl, div.rounded-lg, section"))
+            : btnGenerar.parentElement.parentElement;
 
-        // 1. Agregar botón "Previsualizar PDF Real" junto a "Generar Catálogo PDF" sin alterar el botón original
+        if (!tarjetaPrincipal || document.getElementById("seccion-preview-catalogo")) return;
+
+        // 1. Botón con icono SVG vectorizado junto a "Generar Catálogo PDF"
         const btnPreviewModal = document.createElement("button");
         btnPreviewModal.type = "button";
         btnPreviewModal.id = "btn-preview-pdf-modal";
-        btnPreviewModal.innerHTML = `👁️ Previsualizar PDF`;
-        btnPreviewModal.style.cssText = "background:#2C3E50; color:white; font-weight:600; padding:10px 18px; border-radius:8px; font-size:13px; cursor:pointer; border:none; margin-right:10px; display:inline-flex; align-items:center; gap:6px; transition:opacity 0.2s;";
-        btnPreviewModal.onmouseover = () => btnPreviewModal.style.opacity = "0.9";
-        btnPreviewModal.onmouseout = () => btnPreviewModal.style.opacity = "1";
+        btnPreviewModal.innerHTML = `${SVG.ojo}<span>Previsualizar PDF</span>`;
+        btnPreviewModal.style.cssText = "background:#2C3E50; color:#ffffff; font-weight:600; padding:10px 16px; border-radius:8px; font-size:13px; cursor:pointer; border:none; margin-right:10px; display:inline-flex; align-items:center; gap:7px; transition:opacity 0.2s;";
+        btnPreviewModal.onmouseover = () => { btnPreviewModal.style.opacity = "0.9"; };
+        btnPreviewModal.onmouseout = () => { btnPreviewModal.style.opacity = "1"; };
         btnGenerar.parentNode.insertBefore(btnPreviewModal, btnGenerar);
 
-        // 2. Crear sección de Previsualización en Vivo debajo del panel de exportación
+        // 2. Sección de Previsualización en Vivo debajo de la tarjeta principal (ancho completo)
         const seccion = document.createElement("div");
         seccion.id = "seccion-preview-catalogo";
-        seccion.style.cssText = "margin-top:20px; background:#ffffff; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.06); border:1px solid #e5e7eb; overflow:hidden; font-family:Arial, sans-serif;";
+        seccion.style.cssText = "width:100%; margin-top:20px; background:#ffffff; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.06); border:1px solid #e5e7eb; overflow:hidden; font-family:Arial, sans-serif; box-sizing:border-box;";
         seccion.innerHTML = `
-            <div style="background:#1F2421; color:white; padding:12px 18px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
-                <div style="display:flex; align-items:center; gap:10px;">
-                    <span style="font-size:14px; font-weight:700; letter-spacing:0.3px;">👁️ VISTA PREVIA EN VIVO DEL CATÁLOGO</span>
-                    <span id="preview-contador-badge" style="background:#435B34; color:#fff; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px;">0 productos</span>
+            <div style="background:#1F2421; color:#ffffff; padding:12px 18px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+                <div style="display:flex; align-items:center; gap:9px;">
+                    <span style="color:#B3D2B5; display:inline-flex; align-items:center;">${SVG.ojo}</span>
+                    <span style="font-size:13px; font-weight:700; letter-spacing:0.4px;">VISTA PREVIA EN VIVO DEL CATÁLOGO</span>
+                    <span id="preview-contador-badge" style="background:#435B34; color:#ffffff; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px;">0 productos</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:#d1d5db;">
                     <span>Mostrando primeros</span>
-                    <select id="preview-limite-select" style="background:#2d332f; color:white; border:1px solid #4b5563; border-radius:6px; padding:3px 8px; font-size:12px;">
+                    <select id="preview-limite-select" style="background:#2d332f; color:#ffffff; border:1px solid #4b5563; border-radius:6px; padding:4px 8px; font-size:12px;">
                         <option value="25">25 productos</option>
                         <option value="50" selected>50 productos</option>
                         <option value="100">100 productos</option>
@@ -39,20 +93,19 @@
                 </div>
             </div>
             <div id="preview-hoja-a4" style="padding:20px; background:#f3f4f6; max-height:680px; overflow-y:auto;">
-                <div style="max-width:860px; margin:0 auto; background:white; padding:22px; box-shadow:0 4px 16px rgba(0,0,0,0.1); border-radius:4px;">
-                    <div style="background:#435B34; color:white; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-                        <span style="font-size:20px; font-weight:800; letter-spacing:0.5px;">LISTA DE PRODUCTOS</span>
-                        <span style="font-size:18px; font-weight:800; letter-spacing:1px;">TRENTUNO</span>
+                <div style="max-width:900px; margin:0 auto; background:#ffffff; padding:22px; box-shadow:0 4px 16px rgba(0,0,0,0.1); border-radius:4px;">
+                    <div style="background:#435B34; color:#ffffff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                        <span style="font-size:19px; font-weight:800; letter-spacing:0.5px;">LISTA DE PRODUCTOS</span>
+                        <span style="font-size:17px; font-weight:800; letter-spacing:1px;">TRENTUNO</span>
                     </div>
                     <div id="preview-tabla-contenedor"></div>
                 </div>
             </div>
         `;
-        panelConfig.parentNode.insertBefore(seccion, panelConfig.nextSibling);
+        tarjetaPrincipal.parentNode.insertBefore(seccion, tarjetaPrincipal.nextSibling);
 
-        // 3. Leer exactamente el estado actual de los controles de la interfaz
         const leerEstadoUI = () => {
-            const selects = Array.from(document.querySelectorAll("select"));
+            const selects = Array.from(document.querySelectorAll("select")).filter(s => s.id !== "preview-limite-select");
             let marcas = ["Todas"];
             let categorias = ["Todas"];
             let subcategoria = "Todas";
@@ -78,7 +131,7 @@
             const getCheckByLabel = (regex) => {
                 const labels = Array.from(document.querySelectorAll("label"));
                 for (const lbl of labels) {
-                    if (regex.test(lbl.textContent)) {
+                    if (regex.test(lbl.textContent.trim())) {
                         const inp = lbl.querySelector("input[type='checkbox']") || document.getElementById(lbl.getAttribute("for"));
                         if (inp) return inp.checked;
                     }
@@ -92,12 +145,12 @@
             if (getCheckByLabel(/\bGua\b/i)) almacenes.push("Almacen Gua");
 
             const cols = {
-                marca: getCheckByLabel(/^\s*Marca\s*$/i),
-                codigo: getCheckByLabel(/^\s*Código\s*$/i),
-                imagen: getCheckByLabel(/^\s*Imagen\s*$/i),
-                descripcion: getCheckByLabel(/^\s*Descripción\s*$/i),
-                precio: getCheckByLabel(/^\s*Precio\s*$/i),
-                cantidad: getCheckByLabel(/^\s*Cant/i)
+                marca: getCheckByLabel(/^Marca$/i),
+                codigo: getCheckByLabel(/^Código$/i),
+                imagen: getCheckByLabel(/^Imagen$/i),
+                descripcion: getCheckByLabel(/^Descripción$/i),
+                precio: getCheckByLabel(/^Precio$/i),
+                cantidad: getCheckByLabel(/^Cant/i)
             };
 
             return {
@@ -116,38 +169,26 @@
             };
         };
 
-        // 4. Obtener lista de productos cargados en memoria por la app
-        const obtenerProductosMemoria = () => {
-            if (Array.isArray(window.productosGlobal) && window.productosGlobal.length > 0) return window.productosGlobal;
-            if (Array.isArray(window.allProducts) && window.allProducts.length > 0) return window.allProducts;
-            if (Array.isArray(window.productos) && window.productos.length > 0) return window.productos;
-            for (const key of Object.keys(window)) {
-                try {
-                    const val = window[key];
-                    if (Array.isArray(val) && val.length > 10 && val[0] && typeof val[0] === "object" && "codigo" in val[0] && "categoria" in val[0]) {
-                        return val;
-                    }
-                } catch (_) {}
-            }
-            return [];
-        };
-
         let mapaBucketCache = null;
+        let mapaSinExtCache = null;
 
-        const resolverImgPreview = (nombreBase) => {
-            if (!nombreBase || typeof SupabaseService === "undefined") return "";
-            const clean = String(nombreBase).trim();
-            if (!clean) return "";
+        const resolverImgPreview = (rawVal, variants = []) => {
+            if (!rawVal || typeof SupabaseService === "undefined") return "";
+            const lista = [rawVal, ...variants].filter(Boolean);
             if (mapaBucketCache && mapaBucketCache.size > 0) {
-                const lower = clean.toLowerCase();
-                if (mapaBucketCache.has(lower)) return SupabaseService.getImageUrl(mapaBucketCache.get(lower));
-                const sinExt = lower.replace(/\.[^/.]+$/, "");
-                for (const [k, real] of mapaBucketCache.entries()) {
-                    if (k.replace(/\.[^/.]+$/, "") === sinExt) return SupabaseService.getImageUrl(real);
+                for (const cand of lista) {
+                    const clean = String(cand).trim();
+                    const lower = clean.toLowerCase();
+                    if (mapaBucketCache.has(lower)) return SupabaseService.getImageUrl(mapaBucketCache.get(lower));
+                    const sinExt = lower.replace(/\.[^/.]+$/, "");
+                    if (mapaSinExtCache && mapaSinExtCache.has(sinExt)) {
+                        return SupabaseService.getImageUrl(mapaSinExtCache.get(sinExt));
+                    }
                 }
             }
-            if (/\.(jpg|jpeg|png|webp)$/i.test(clean)) return SupabaseService.getImageUrl(clean);
-            return SupabaseService.getImageUrl(`${clean}.jpg`);
+            const primero = String(lista[0]).trim();
+            if (/\.(jpg|jpeg|png|webp)$/i.test(primero)) return SupabaseService.getImageUrl(primero);
+            return SupabaseService.getImageUrl(`${primero}.jpg`);
         };
 
         const renderizarVistaPrevia = async () => {
@@ -157,12 +198,17 @@
 
             const productos = obtenerProductosMemoria();
             if (productos.length === 0) {
-                contenedor.innerHTML = `<div style="padding:30px; text-align:center; color:#6b7280; font-size:13px;">Cargando inventario para la vista previa...</div>`;
+                contenedor.innerHTML = `<div style="padding:28px; text-align:center; color:#6b7280; font-size:13px;">Esperando sincronización del inventario...</div>`;
                 return;
             }
 
             if (!mapaBucketCache && typeof PDFGenerator.obtenerInventarioBucket === "function") {
                 mapaBucketCache = await PDFGenerator.obtenerInventarioBucket();
+                mapaSinExtCache = new Map();
+                mapaBucketCache.forEach((realName, lowerName) => {
+                    const sinExt = lowerName.replace(/\.[^/.]+$/, "");
+                    if (!mapaSinExtCache.has(sinExt)) mapaSinExtCache.set(sinExt, realName);
+                });
             }
 
             const { opciones, cols } = leerEstadoUI();
@@ -172,7 +218,7 @@
             if (badge) badge.textContent = `${total} producto${total === 1 ? "" : "s"}`;
 
             if (total === 0) {
-                contenedor.innerHTML = `<div style="padding:30px; text-align:center; color:#6b7280; font-size:13px;">Ningún producto coincide con los filtros actuales.</div>`;
+                contenedor.innerHTML = `<div style="padding:28px; text-align:center; color:#6b7280; font-size:13px;">Ningún producto coincide con los filtros actuales.</div>`;
                 return;
             }
 
@@ -201,8 +247,10 @@
                     mostrados++;
                     const cod = String(p.codigo || "").trim();
                     const marcaClean = String(p.marca || "").trim().replace(/\.[^/.]+$/, "");
-                    const urlMarca = resolverImgPreview(marcaClean);
-                    const urlProd = resolverImgPreview(p.imagen || cod);
+                    const mLower = marcaClean.toLowerCase();
+                    const mCap = mLower.charAt(0).toUpperCase() + mLower.slice(1);
+                    const urlMarca = resolverImgPreview(marcaClean, [mCap, marcaClean.toUpperCase(), mLower]);
+                    const urlProd = resolverImgPreview(p.imagen, [cod]);
 
                     html += `<tr style="background:#ffffff;">`;
                     if (cols.marca) {
@@ -245,13 +293,13 @@
             contenedor.innerHTML = html;
         };
 
-        // Escuchar cualquier cambio en filtros, checkboxes o selectores
         let debounceTimer = null;
         const programarActualizacion = () => {
             clearTimeout(debounceTimer);
-            debounceTimer = setTimeout(renderizarVistaPrevia, 180);
+            debounceTimer = setTimeout(renderizarVistaPrevia, 150);
         };
 
+        window.addEventListener("trentuno:productos-listos", renderizarVistaPrevia);
         document.addEventListener("change", programarActualizacion);
         document.addEventListener("click", (e) => {
             if (e.target && (e.target.tagName === "OPTION" || e.target.type === "checkbox")) {
@@ -259,14 +307,12 @@
             }
         });
 
-        // 5. Modal de Previsualización del PDF Real antes de descargar
         btnPreviewModal.addEventListener("click", async () => {
             const productos = obtenerProductosMemoria();
             if (!productos.length) return;
             const { opciones, cols } = leerEstadoUI();
             const { agrupado } = PDFGenerator.filtrarYAgrupar(productos, opciones);
 
-            // Interceptar temporalmente doc.save solo durante esta vista previa
             const JsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
             const originalSave = JsPDFClass.prototype.save;
             let blobUrlGenerado = null;
@@ -289,11 +335,11 @@
                     modal.id = "modal-visor-pdf-real";
                     modal.style.cssText = "position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:10000; display:flex; flex-direction:column; padding:20px;";
                     modal.innerHTML = `
-                        <div style="background:#1F2421; color:white; padding:10px 16px; border-radius:8px 8px 0 0; display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-weight:700; font-size:14px;">📄 Previsualización del PDF Final</span>
-                            <button id="cerrar-modal-pdf-real" style="background:#ef4444; color:white; border:none; border-radius:6px; padding:5px 12px; font-weight:700; cursor:pointer;">✕ Cerrar</button>
+                        <div style="background:#1F2421; color:#ffffff; padding:10px 16px; border-radius:8px 8px 0 0; display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-weight:700; font-size:14px; display:inline-flex; align-items:center; gap:8px;">${SVG.documento}<span>Previsualización del PDF Final</span></span>
+                            <button id="cerrar-modal-pdf-real" type="button" style="background:#ef4444; color:#ffffff; border:none; border-radius:6px; padding:6px 12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">${SVG.cerrar}<span>Cerrar</span></button>
                         </div>
-                        <iframe id="iframe-visor-pdf-real" style="flex:1; width:100%; border:none; background:white; border-radius:0 0 8px 8px;"></iframe>
+                        <iframe id="iframe-visor-pdf-real" style="flex:1; width:100%; border:none; background:#ffffff; border-radius:0 0 8px 8px;"></iframe>
                     `;
                     document.body.appendChild(modal);
                     document.getElementById("cerrar-modal-pdf-real").onclick = () => {
@@ -305,13 +351,10 @@
             }
         });
 
-        // Esperar a que los productos terminen de cargar desde Supabase para pintar la primera vista
-        const intervaloInicial = setInterval(() => {
-            if (obtenerProductosMemoria().length > 0) {
-                clearInterval(intervaloInicial);
-                renderizarVistaPrevia();
-            }
-        }, 500);
+        // Si los productos ya se habían descargado antes de iniciar este script, pintar de inmediato
+        if (obtenerProductosMemoria().length > 0) {
+            renderizarVistaPrevia();
+        }
     };
 
     if (document.readyState === "loading") {
