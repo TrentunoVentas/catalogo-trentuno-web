@@ -10,7 +10,7 @@ const App = {
         await this.cargarDatosNube();
     },
 
-    setEstado(texto, colorClass = "text-[#3D441E]") {
+    setEstado(texto, colorClass = "text-[#B3D2B5]") {
         const el = document.getElementById("lbl-estado");
         el.textContent = texto;
         el.className = `text-xs font-semibold ${colorClass}`;
@@ -18,7 +18,7 @@ const App = {
 
     async cargarDatosNube() {
         try {
-            this.setEstado("Conectando con base de datos en la nube...", "text-[#3D3935]");
+            this.setEstado("Conectando con base de datos en la nube...", "text-stone-200");
             const [prods, cfg] = await Promise.all([
                 SupabaseService.obtenerProductos(),
                 SupabaseService.obtenerConfiguracion()
@@ -27,10 +27,10 @@ const App = {
             this.config = cfg;
             this.poblarSelectores();
             this.actualizarKPIs();
-            this.setEstado(`Sincronizado (${this.productos.length} productos activos)`, "text-[#3D441E]");
+            this.setEstado(`Sincronizado (${this.productos.length} productos activos)`, "text-[#B3D2B5]");
         } catch (err) {
             console.error(err);
-            this.setEstado("Pendiente: Configura tus credenciales de Supabase en js/config.js", "text-[#BC5E58]");
+            this.setEstado("Pendiente: Configura tus credenciales de Supabase en js/config.js", "text-[#F1C1AA]");
         }
     },
 
@@ -82,12 +82,12 @@ const App = {
             const file = e.target.files[0];
             if (!file) return;
             try {
-                const res = await ExcelSync.procesarArchivoExcel(file, (msg) => this.setEstado(msg, "text-[#3D3935]"));
+                const res = await ExcelSync.procesarArchivoExcel(file, (msg) => this.setEstado(msg, "text-stone-200"));
                 await this.cargarDatosNube();
                 alert(`Se importaron y actualizaron ${res.total} productos correctamente.`);
             } catch (err) {
                 alert("Error importando Excel: " + err.message);
-                this.setEstado("Error en importación de Excel", "text-[#BC5E58]");
+                this.setEstado("Error en importación de Excel", "text-[#F1C1AA]");
             }
             e.target.value = "";
         });
@@ -125,19 +125,19 @@ const App = {
             };
 
             try {
-                this.setEstado("Filtrando productos y calculando kits...", "text-[#3D3935]");
+                this.setEstado("Filtrando productos y calculando kits...", "text-stone-200");
                 const { agrupado, total } = PDFGenerator.filtrarYAgrupar(this.productos, opciones);
                 if (total === 0) {
-                    this.setEstado("Sin resultados para los filtros seleccionados", "text-[#BC5E58]");
+                    this.setEstado("Sin resultados para los filtros seleccionados", "text-[#F1C1AA]");
                     return alert("No hay productos que cumplan con los filtros seleccionados.");
                 }
 
-                this.setEstado(`Renderizando catálogo PDF (${total} productos)...`, "text-[#3D441E]");
+                this.setEstado(`Renderizando catálogo PDF (${total} productos)...`, "text-[#B3D2B5]");
                 const nombrePdf = await PDFGenerator.exportarPDF(agrupado, opciones, cols);
-                this.setEstado(`Catálogo generado: ${nombrePdf}`, "text-[#3D441E]");
+                this.setEstado(`Catálogo generado: ${nombrePdf}`, "text-[#B3D2B5]");
             } catch (err) {
                 console.error(err);
-                this.setEstado("Error generando el archivo PDF", "text-[#BC5E58]");
+                this.setEstado("Error generando el archivo PDF", "text-[#F1C1AA]");
                 alert("Error generando PDF: " + err.message);
             }
         });
@@ -264,7 +264,7 @@ const App = {
         if (!codigo || !categoria) return alert("Código y Categoría son obligatorios.");
 
         try {
-            this.setEstado("Guardando cambios en la nube...", "text-[#3D3935]");
+            this.setEstado("Guardando cambios en la nube...", "text-stone-200");
             let nombreImagen = `${codigo}.jpg`;
             if (InventarioUI.imagenBlobPendiente) {
                 await SupabaseService.subirImagen(InventarioUI.imagenBlobPendiente, nombreImagen);
@@ -356,3 +356,4 @@ const App = {
 };
 
 document.addEventListener("DOMContentLoaded", () => App.init());
+
