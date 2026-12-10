@@ -1,5 +1,50 @@
 ﻿// Manejadores independientes con detección automática de conexión Supabase y barra flotante de progreso
 window.addEventListener("load", () => {
+    // Poblar los <select> de Marcas, Categorías y Subcategorías con TODOS los valores reales cargados en productos
+    const refrescarSelectoresDesdeProductos = async () => {
+        let prods = (typeof App !== "undefined" && Array.isArray(App.productos)) ? App.productos : [];
+        if (prods.length === 0) {
+            const cli = obtenerClienteSupabase();
+            if (cli) {
+                const { data } = await cli.from("productos").select("marca,categoria,subcategoria");
+                prods = data || [];
+            }
+        }
+        if (!prods.length) return;
+
+        const marcasUnicas = [...new Set(
+            prods.map(p => String(p.marca || "").replace(/\.[^/.]+$/, "").trim()).filter(Boolean)
+        )].sort((a, b) => a.localeCompare(b));
+
+        const catsUnicas = [...new Set(
+            prods.map(p => String(p.categoria || "").trim()).filter(Boolean)
+        )].sort((a, b) => a.localeCompare(b));
+
+        const subcatsUnicas = [...new Set(
+            prods.map(p => String(p.subcategoria || "").trim()).filter(Boolean)
+        )].sort((a, b) => a.localeCompare(b));
+
+        // Detectar los dos <select multiple> (Marcas y Categorías)
+        const selectsMulti = Array.from(document.querySelectorAll("select[multiple]"));
+        if (selectsMulti[0] && marcasUnicas.length > 0) {
+            selectsMulti[0].innerHTML = `<option value="Todas" selected>Todas las marcas (${marcasUnicas.length})</option>` +
+                marcasUnicas.map(m => `<option value="${m}">${m}</option>`).join("");
+        }
+        if (selectsMulti[1] && catsUnicas.length > 0) {
+            selectsMulti[1].innerHTML = `<option value="Todas" selected>Todas las categorías (${catsUnicas.length})</option>` +
+                catsUnicas.map(c => `<option value="${c}">${c}</option>`).join("");
+        }
+
+        // Detectar el select de Subcategoría (el que empieza con opción "Todas")
+        const selectsSimples = Array.from(document.querySelectorAll("select:not([multiple])"));
+        const selSub = selectsSimples.find(s => s.options[0] && s.options[0].text.trim().startsWith("Todas"));
+        if (selSub && subcatsUnicas.length > 0) {
+            selSub.innerHTML = `<option value="Todas">Todas (${subcatsUnicas.length})</option>` +
+                subcatsUnicas.map(sc => `<option value="${sc}">${sc}</option>`).join("");
+        }
+    };
+
+    setTimeout(refrescarSelectoresDesdeProductos, 900);
     const crearWidgetProgreso = () => {
         let box = document.getElementById("upload-progress-toast");
         if (!box) {
@@ -162,6 +207,7 @@ window.addEventListener("load", () => {
                 actualizarProgreso("Refrescando catálogo...", 98, "Sincronizando vista con la base de datos...");
                 if (typeof App !== "undefined" && typeof App.cargarDatos === "function") {
                     await App.cargarDatos();
+                    await refrescarSelectoresDesdeProductos();
                 }
 
                 actualizarProgreso("¡Carga completada!", 100, resumen);
@@ -180,3 +226,4 @@ window.addEventListener("load", () => {
     enlazarInputExcel("input-excel-stock", "procesarStockOdoo");
     enlazarInputExcel("input-excel-precios", "procesarPreciosOdoo");
 });
+

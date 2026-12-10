@@ -1,4 +1,4 @@
-﻿// Motor de filtrado, cálculo de kits y generación de PDF paginado hoja por hoja (idéntico a plantilla original)
+﻿// Motor de filtrado, cálculo de kits y generación de PDF paginado hoja por hoja directamente en jsPDF
 const PDFGenerator = {
     filtrarYAgrupar(productos, opciones) {
         const {
@@ -44,13 +44,11 @@ const PDFGenerator = {
 
         const filtrados = itemsConStock.filter(p => {
             if (p.ocultar_stock) return false;
-            const precioCheck = listaPrecio === 'SF' ? Number(p.sf || 0) : (listaPrecio === 'Fermaca' ? Number(p.fermaca || 0) : Number(p.general || 0));
-            if (precioCheck <= 0 && !soloNuevo && !soloPorLlegar) return false;
             if (!omitirStock && almacenes.length > 0 && p.inventario_sumado <= 0) return false;
 
             if (marcas.length > 0 && !marcas.includes("Todas")) {
-                const mProd = String(p.marca || "").trim().toLowerCase();
-                if (!marcas.some(m => m.trim().toLowerCase() === mProd)) return false;
+                const mProd = String(p.marca || "").replace(/\.[^/.]+$/, "").trim().toLowerCase();
+                if (!marcas.some(m => m.replace(/\.[^/.]+$/, "").trim().toLowerCase() === mProd)) return false;
             }
 
             if (categorias.length > 0 && !categorias.includes("Todas")) {
@@ -160,7 +158,7 @@ const PDFGenerator = {
                 ${urlMarca ? `
                     <img src="${urlMarca}" crossorigin="anonymous" style="max-width: 72px; max-height: 45px; object-fit: contain; margin: 0 auto;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
                     <span style="display:none; font-weight:bold; font-size:11px; color:#222;">${nombreMarcaLimpio}</span>
-                ` : ''}
+                ` : `<span style="font-weight:bold; font-size:11px; color:#222;">${nombreMarcaLimpio}</span>`}
             </td>`;
         }
         if (cols.codigo) {
@@ -195,106 +193,124 @@ const PDFGenerator = {
         const nombreArchivo = this.generarNombreArchivo(opciones);
         const fechaHoy = new Date().toLocaleDateString("es-VE");
         const totalCols = Object.values(cols).filter(Boolean).length;
-        const contenedor = document.getElementById("pdf-render-area");
 
-        // 1. Medir altura real de cada fila en un contenedor temporal oculto
-        let rowsHTML = "";
-        Object.entries(agrupado).forEach(([categoria, productos]) => {
-            rowsHTML += this.generarFilaCategoriaHTML(categoria, totalCols);
-            productos.forEach(p => {
-                rowsHTML += this.generarFilaProductoHTML(p, cols);
+        // Crear un contenedor temporal visible dentro del viewport (detrás de un overlay) para que Chrome nunca lo corte
+        let overlay = document.getElementById("pdf-progress-overlay");
+        if (!overlay) {
+            overlay = document.createElement("div");
+            overlay.id = "pdf-progress-overlay";
+            overlay.style.cssText = "position:fixed; inset:0; background:rgba(25,23,21,0.88); z-index:9999; display:flex; flex-direction:column; align-items:center; justify-content:center; color:white; font-family:sans-serif;";
+            document.body.appendChild(overlay);
+        }
+        overlay.style.display = "flex";
+        overlay.innerHTML = `<div style="font-size:16px; font-weight:bold; margin-bottom:8px; color:#B3D2B5;">Calculando páginas del catálogo...</div><div id="pdf-step-txt" style="font-size:13px; color:#ddd;">Preparando diseño...</div>`;
+
+        const stage = document.createElement("div");
+        stage.style.cssText = "position:fixed; top:0; left:0; width:210mm; background:white; z-index:9998; pointer-events:none;";
+        document.body.appendChild(stage);
+
+        try {
+            // 1. Medir altura real de cada fila
+            let rowsHTML = "";
+            Object.entries(agrupado).forEach(([categoria, productos]) => {
+                rowsHTML += this.generarFilaCategoriaHTML(categoria, totalCols);
+                productos.forEach(p => {
+                    rowsHTML += this.generarFilaProductoHTML(p, cols);
+                });
             });
-        });
 
-        contenedor.innerHTML = `
-            <div style="width: 186mm; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
-                <div id="measure-banner" style="background-color: #435b34; color: white; padding: 20px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-                    <div style="font-size: 22px; font-weight: bold; letter-spacing: 1px;">LISTA DE PRODUCTOS</div>
-                    <div style="font-size: 20px; font-weight: bold; letter-spacing: 2px;">TRENTUNO</div>
-                </div>
-                <table id="measure-table" style="width: 100%; table-layout: fixed; border-collapse: collapse;">
-                    ${this.generarTheadHTML(cols)}
-                    <tbody>${rowsHTML}</tbody>
-                </table>
-            </div>`;
-        contenedor.classList.remove("hidden");
+            stage.innerHTML = `
+                <div style="width: 186mm; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+                    <div id="measure-banner" style="background-color: #435b34; color: white; padding: 20px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+                        <div style="font-size: 22px; font-weight: bold; letter-spacing: 1px;">LISTA DE PRODUCTOS</div>
+                        <div style="font-size: 20px; font-weight: bold; letter-spacing: 2px;">TRENTUNO</div>
+                    </div>
+                    <table id="measure-table" style="width: 100%; table-layout: fixed; border-collapse: collapse;">
+                        ${this.generarTheadHTML(cols)}
+                        <tbody>${rowsHTML}</tbody>
+                    </table>
+                </div>`;
 
-        // Esperar un instante a que el navegador calcule alturas
-        await new Promise(r => setTimeout(r, 80));
+            await new Promise(r => setTimeout(r, 120));
 
-        const bannerH = document.getElementById("measure-banner").offsetHeight + 14;
-        const theadH = document.querySelector("#measure-table thead").offsetHeight;
-        const trs = Array.from(document.querySelectorAll("#measure-table tbody tr"));
+            const bannerH = document.getElementById("measure-banner").offsetHeight + 14;
+            const theadH = document.querySelector("#measure-table thead").offsetHeight;
+            const trs = Array.from(document.querySelectorAll("#measure-table tbody tr"));
 
-        // Altura útil en píxeles de una página A4 (297mm - 24mm márgenes = 273mm -> ~1020px a 96dpi)
-        const PAGE_HEIGHT_PX = 995;
-        const paginas = [];
-        let paginaActual = [];
-        let alturaUsada = bannerH + theadH;
+            const PAGE_HEIGHT_PX = 985;
+            const paginas = [];
+            let paginaActual = [];
+            let alturaUsada = bannerH + theadH;
 
-        for (let i = 0; i < trs.length; i++) {
-            const tr = trs[i];
-            const h = tr.offsetHeight;
-            const esCat = tr.getAttribute("data-tipo") === "cat";
-            const nextH = (esCat && trs[i + 1]) ? trs[i + 1].offsetHeight : 0;
+            for (let i = 0; i < trs.length; i++) {
+                const tr = trs[i];
+                const h = tr.offsetHeight;
+                const esCat = tr.getAttribute("data-tipo") === "cat";
+                const nextH = (esCat && trs[i + 1]) ? trs[i + 1].offsetHeight : 0;
 
-            // Si es categoría y no cabe junto con su primer producto, pasar a la siguiente página
-            if (alturaUsada + h + nextH > PAGE_HEIGHT_PX && paginaActual.length > 0) {
-                paginas.push(paginaActual);
-                paginaActual = [];
-                alturaUsada = theadH; // En páginas 2+ no va banner verde, solo el thead negro
+                if (alturaUsada + h + nextH > PAGE_HEIGHT_PX && paginaActual.length > 0) {
+                    paginas.push(paginaActual);
+                    paginaActual = [];
+                    alturaUsada = theadH;
+                }
+
+                paginaActual.push(tr.outerHTML);
+                alturaUsada += h;
+            }
+            if (paginaActual.length > 0) paginas.push(paginaActual);
+
+            // 2. Renderizar CADA PÁGINA por separado en jsPDF (evita límite de canvas en catálogos de 50+ hojas)
+            const totalPaginas = paginas.length;
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+
+            for (let idx = 0; idx < totalPaginas; idx++) {
+                const numPag = idx + 1;
+                const stepEl = document.getElementById("pdf-step-txt");
+                if (stepEl) stepEl.textContent = `Renderizando página ${numPag} de ${totalPaginas} en alta resolución...`;
+
+                const bannerHTML = numPag === 1 ? `
+                    <div style="background-color: #435b34; color: white; padding: 20px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; box-sizing: border-box;">
+                        <div style="font-size: 22px; font-weight: bold; letter-spacing: 1px;">LISTA DE PRODUCTOS</div>
+                        <div style="font-size: 20px; font-weight: bold; letter-spacing: 2px;">TRENTUNO</div>
+                    </div>` : "";
+
+                stage.innerHTML = `
+                <div style="width: 210mm; height: 297mm; padding: 10mm 12mm 10mm 12mm; box-sizing: border-box; background: white; position: relative; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+                    ${bannerHTML}
+                    <table style="width: 100%; table-layout: fixed; border-collapse: collapse; border: 1.5px solid #222;">
+                        ${this.generarTheadHTML(cols)}
+                        <tbody>
+                            ${paginas[idx].join("")}
+                        </tbody>
+                    </table>
+                    <div style="position: absolute; bottom: 8mm; left: 12mm; right: 12mm; display: flex; justify-content: space-between; font-size: 9.5px; color: #555;">
+                        <span>Trentuno Herrajes - Fecha: ${fechaHoy}</span>
+                        <span>Pág. ${numPag} / ${totalPaginas}</span>
+                    </div>
+                </div>`;
+
+                // Esperar breve instante para que carguen imágenes visibles de esa hoja
+                const imgs = Array.from(stage.querySelectorAll("img"));
+                await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => { img.onload = res; img.onerror = res; setTimeout(res, 1500); })));
+
+                const canvas = await html2canvas(stage.firstElementChild, {
+                    scale: 2.2,
+                    useCORS: true,
+                    logging: false,
+                    backgroundColor: "#ffffff"
+                });
+
+                const imgData = canvas.toDataURL("image/jpeg", 0.95);
+                if (idx > 0) pdf.addPage();
+                pdf.addImage(imgData, "JPEG", 0, 0, 210, 297);
             }
 
-            paginaActual.push(tr.outerHTML);
-            alturaUsada += h;
+            pdf.save(nombreArchivo);
+            return nombreArchivo;
+        } finally {
+            stage.remove();
+            overlay.style.display = "none";
         }
-        if (paginaActual.length > 0) paginas.push(paginaActual);
-
-        // 2. Construir cada hoja A4 cerrada con su propio encabezado, tabla cerrada y pie de página
-        const totalPaginas = paginas.length;
-        let finalHTML = "";
-
-        paginas.forEach((filasPagina, idx) => {
-            const numPag = idx + 1;
-            const esUltima = numPag === totalPaginas;
-            const bannerHTML = numPag === 1 ? `
-                <div style="background-color: #435b34; color: white; padding: 20px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; box-sizing: border-box;">
-                    <div style="font-size: 22px; font-weight: bold; letter-spacing: 1px;">LISTA DE PRODUCTOS</div>
-                    <div style="font-size: 20px; font-weight: bold; letter-spacing: 2px;">TRENTUNO</div>
-                </div>` : "";
-
-            finalHTML += `
-            <div style="width: 210mm; height: 296.5mm; padding: 10mm 12mm 10mm 12mm; box-sizing: border-box; background: white; position: relative; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; ${!esUltima ? 'page-break-after: always; break-after: page;' : ''}">
-                ${bannerHTML}
-                <table style="width: 100%; table-layout: fixed; border-collapse: collapse; border: 1.5px solid #222;">
-                    ${this.generarTheadHTML(cols)}
-                    <tbody>
-                        ${filasPagina.join("")}
-                    </tbody>
-                </table>
-                <div style="position: absolute; bottom: 8mm; left: 12mm; right: 12mm; display: flex; justify-content: space-between; font-size: 9.5px; color: #555;">
-                    <span>Trentuno Herrajes - Fecha: ${fechaHoy}</span>
-                    <span>Pág. ${numPag} / ${totalPaginas}</span>
-                </div>
-            </div>`;
-        });
-
-        contenedor.innerHTML = finalHTML;
-
-        const opt = {
-            margin: 0,
-            filename: nombreArchivo,
-            image: { type: "jpeg", quality: 1.0 },
-            html2canvas: { scale: 3, useCORS: true, logging: false, imageTimeout: 15000 },
-            jsPDF: { unit: "mm", format: "a4", orientation: "portrait", compress: false }
-        };
-
-        await html2pdf().set(opt).from(contenedor).save();
-
-        contenedor.classList.add("hidden");
-        contenedor.innerHTML = "";
-        return nombreArchivo;
     }
 };
-
-
