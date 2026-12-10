@@ -1,102 +1,224 @@
-﻿// Importador y sincronizador desde Excel (inventario_herrajes.xlsx)
+﻿// Motor inteligente de importación desde Odoo (Precios, Disponibilidad y Plantilla Completa)
 const ExcelSync = {
-    normalizarTexto(str) {
-        return String(str || "")
-            .trim()
+    normalizarClave(texto) {
+        return String(texto || "")
             .toLowerCase()
             .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "");
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9]/g, "");
     },
 
-    esVerdadero(val) {
-        const s = this.normalizarTexto(val);
-        return ["si", "true", "1", "x"].includes(s);
+    parsearBooleano(valor) {
+        if (typeof valor === "boolean") return valor;
+        const v = String(valor || "").trim().toLowerCase();
+        return ["si", "sí", "true", "1", "x", "nuevo", "reposicion", "por llegar"].includes(v);
     },
 
-    async procesarArchivoExcel(file, onProgress) {
+    parsearNumero(valor, defecto = 0) {
+        if (typeof valor === "number" && !isNaN(valor)) return valor;
+        const limpio = String(valor || "").replace(/[^0-9.,-]/g, "").replace(",", ".");
+        const num = parseFloat(limpio);
+        return isNaN(num) ? defecto : num;
+    },
+
+    async leerArchivo(file, productosExistentes = []) {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
-            reader.onload = async (e) => {
+            reader.onload = (e) => {
                 try {
-                    if (onProgress) onProgress("Leyendo archivo Excel...");
                     const data = new Uint8Array(e.target.result);
                     const workbook = XLSX.read(data, { type: "array" });
-                    const sheetName = workbook.SheetNames.includes("Sheet1") ? "Sheet1" : workbook.SheetNames[0];
+                    const sheetName = workbook.SheetNames[0];
                     const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: "" });
 
-                    if (!rows.length) throw new Error("El archivo Excel está vacío.");
+                    if (!rows || rows.length === 0) {
+                        reject(new Error("El archivo Excel está vacío."));
+                        return;
+                    }
 
-                    const productosMap = new Map();
-                    const marcasSet = new Set();
-                    const categoriasObj = {};
-
-                    rows.forEach(row => {
-                        const obj = {};
-                        Object.keys(row).forEach(col => {
-                            const c = this.normalizarTexto(col);
-                            const val = row[col];
-
-                            if (c.includes("codigo")) obj.codigo = String(val).trim();
-                            else if (c.includes("descripcion")) obj.descripcion = String(val).trim();
-                            else if (c.includes("marca")) obj.marca = String(val).trim();
-                            else if (c.includes("categoria") && !c.includes("sub")) obj.categoria = String(val).trim();
-                            else if (c.includes("subcategoria")) obj.subcategoria = String(val).trim();
-                            else if (c.includes("general")) obj.general = parseFloat(val) || 0;
-                            else if (c === "sf") obj.sf = parseFloat(val) || 0;
-                            else if (c.includes("fermaca")) obj.fermaca = parseFloat(val) || 0;
-                            else if (c.includes("cantidad")) obj.cantidad = parseInt(val) || 1;
-                            else if (c.includes("imagen")) obj.imagen = String(val).trim();
-                            else if (c.includes("nuevo")) obj.nuevo = this.esVerdadero(val);
-                            else if (c.includes("reposicion")) obj.reposicion = this.esVerdadero(val);
-                            else if (c.includes("llegar")) obj.por_llegar = this.esVerdadero(val);
-                            else if (c.includes("ocultar")) obj.ocultar_stock = this.esVerdadero(val);
-                            else if (c.includes("compuesto")) obj.es_compuesto = this.esVerdadero(val);
-                            else if (c.includes("receta")) obj.receta = String(val).trim();
-                            else if (c.includes("mcbo") || c.includes("maracaibo")) obj.almacen_mcbo = parseFloat(val) || 0;
-                            else if (c.includes("ccs") || c.includes("caracas")) obj.almacen_ccs = parseFloat(val) || 0;
-                            else if (c.includes("gua") || c.includes("guatire") || c.includes("guaira")) obj.almacen_gua = parseFloat(val) || 0;
-                        });
-
-                        if (obj.codigo) {
-                            if (!obj.imagen) obj.imagen = `${obj.codigo}.jpg`;
-                            productosMap.set(obj.codigo, obj);
-
-                            if (obj.marca) marcasSet.add(obj.marca);
-                            if (obj.categoria) {
-                                if (!categoriasObj[obj.categoria]) categoriasObj[obj.categoria] = [];
-                                if (obj.subcategoria && !categoriasObj[obj.categoria].includes(obj.subcategoria)) {
-                                    categoriasObj[obj.categoria].push(obj.subcategoria);
-                                }
-                            }
-                        }
+                    // Mapa rápido de productos ya guardados en Supabase por código
+                    const mapaExistentes = new Map();
+                    productosExistentes.forEach(p => {
+                        mapaExistentes.set(String(p.codigo || "").trim().toUpperCase(), p);
                     });
 
-                    const listaFinal = Array.from(productosMap.values());
-                    if (onProgress) onProgress(`Subiendo ${listaFinal.length} productos a la nube...`);
-                    await SupabaseService.importarLoteProductos(listaFinal);
+                    const columnas = Object.keys(rows[0]).map(c => this.normalizarClave(c));
 
-                    if (onProgress) onProgress("Sincronizando marcas y categorías...");
-                    const configActual = await SupabaseService.obtenerConfiguracion();
-                    
-                    const marcasUnidas = Array.from(new Set([...(configActual.marcas || []), ...marcasSet]));
-                    const catsUnidas = { ...(configActual.categorias || {}) };
-                    Object.keys(categoriasObj).forEach(cat => {
-                        if (!catsUnidas[cat]) catsUnidas[cat] = [];
-                        categoriasObj[cat].forEach(sub => {
-                            if (!catsUnidas[cat].includes(sub)) catsUnidas[cat].push(sub);
-                        });
-                    });
+                    // CASO A: Reporte de Listas de Precios de Odoo (product.pricelist)
+                    if (columnas.some(c => c.includes("nombredelalistadeprecios")) || columnas.some(c => c.includes("reglasdelistadeprecios"))) {
+                        const resultado = this.procesarListasPreciosOdoo(rows, mapaExistentes);
+                        resolve(resultado);
+                        return;
+                    }
 
-                    await SupabaseService.guardarConfiguracion("marcas", marcasUnidas);
-                    await SupabaseService.guardarConfiguracion("categorias", catsUnidas);
+                    // CASO B: Reporte de Disponibilidad de Odoo (product.product)
+                    if (columnas.includes("referencia") && columnas.some(c => c.includes("cantidadalamano"))) {
+                        const resultado = this.procesarDisponibilidadOdoo(rows, mapaExistentes);
+                        resolve(resultado);
+                        return;
+                    }
 
-                    resolve({ total: listaFinal.length });
+                    // CASO C: Plantilla Completa de Catálogo
+                    const resultado = this.procesarPlantillaCompleta(rows, mapaExistentes);
+                    resolve(resultado);
                 } catch (err) {
                     reject(err);
                 }
             };
-            reader.onerror = () => reject(new Error("Error leyendo el archivo."));
+            reader.onerror = () => reject(new Error("No se pudo leer el archivo seleccionado."));
             reader.readAsArrayBuffer(file);
         });
+    },
+
+    procesarListasPreciosOdoo(rows, mapaExistentes) {
+        let listaActual = "";
+        const acumulador = new Map();
+
+        rows.forEach(row => {
+            const rawLista = String(row["Nombre de la lista de precios"] || "").trim();
+            if (rawLista) listaActual = rawLista;
+
+            const codigo = String(
+                row["Reglas de lista de precios/Producto/Referencia interna"] ||
+                row["Referencia interna"] || ""
+            ).trim();
+            if (!codigo) return;
+
+            const codigoKey = codigo.toUpperCase();
+            const nombreOdoo = String(
+                row["Reglas de lista de precios/Producto/Nombre"] ||
+                row["Nombre"] || ""
+            ).trim();
+            const precio = this.parsearNumero(
+                row["Reglas de lista de precios/Precio fijo"] ?? row["Precio fijo"], 0
+            );
+
+            if (!acumulador.has(codigoKey)) {
+                const previo = mapaExistentes.get(codigoKey);
+                acumulador.set(codigoKey, previo ? { ...previo } : {
+                    codigo: codigo,
+                    marca: "",
+                    descripcion: nombreOdoo,
+                    categoria: "SIN CATEGORÍA",
+                    subcategoria: "",
+                    general: 0,
+                    sf: 0,
+                    fermaca: 0,
+                    cantidad: 1,
+                    almacen_mcbo: 0,
+                    almacen_ccs: 0,
+                    almacen_gua: 0,
+                    nuevo: true,
+                    reposicion: false,
+                    por_llegar: false,
+                    ocultar_stock: false,
+                    es_compuesto: false,
+                    receta: "",
+                    imagen: `${codigo}.jpg`
+                });
+            }
+
+            const item = acumulador.get(codigoKey);
+            const listaNorm = this.normalizarClave(listaActual);
+
+            if (listaNorm.includes("distribuidor") || listaNorm.includes("sf")) {
+                item.sf = precio;
+            } else if (listaNorm.includes("fermaca")) {
+                item.fermaca = precio;
+            } else {
+                item.general = precio;
+            }
+        });
+
+        const productos = Array.from(acumulador.values());
+        return {
+            productos,
+            resumen: `Listas de Precios Odoo (${productos.length} productos)`
+        };
+    },
+
+    procesarDisponibilidadOdoo(rows, mapaExistentes) {
+        const acumulador = new Map();
+
+        rows.forEach(row => {
+            const codigo = String(row["Referencia"] || "").trim();
+            if (!codigo) return;
+
+            const codigoKey = codigo.toUpperCase();
+            const nombreOdoo = String(row["Nombre"] || "").trim();
+            const stock = this.parsearNumero(row["Cantidad a la mano"], 0);
+
+            const previo = mapaExistentes.get(codigoKey);
+            const item = previo ? { ...previo } : {
+                codigo: codigo,
+                marca: "",
+                descripcion: nombreOdoo,
+                categoria: "SIN CATEGORÍA",
+                subcategoria: "",
+                general: 0,
+                sf: 0,
+                fermaca: 0,
+                cantidad: 1,
+                almacen_mcbo: 0,
+                almacen_ccs: 0,
+                almacen_gua: 0,
+                nuevo: true,
+                reposicion: false,
+                por_llegar: false,
+                ocultar_stock: false,
+                es_compuesto: false,
+                receta: "",
+                imagen: `${codigo}.jpg`
+            };
+
+            // Actualiza stock disponible sin borrar fotos ni descripciones técnicas
+            item.almacen_mcbo = stock;
+            acumulador.set(codigoKey, item);
+        });
+
+        const productos = Array.from(acumulador.values());
+        return {
+            productos,
+            resumen: `Disponibilidad Odoo (${productos.length} productos)`
+        };
+    },
+
+    procesarPlantillaCompleta(rows, mapaExistentes) {
+        const productos = rows.map(row => {
+            const map = {};
+            Object.keys(row).forEach(k => { map[this.normalizarClave(k)] = row[k]; });
+
+            const codigo = String(map.codigo || map.referencia || "").trim();
+            if (!codigo) return null;
+
+            const previo = mapaExistentes.get(codigo.toUpperCase()) || {};
+
+            return {
+                codigo: codigo,
+                marca: String(map.marca ?? previo.marca ?? "").trim(),
+                descripcion: String(map.descripcion ?? map.nombre ?? previo.descripcion ?? "").trim(),
+                categoria: String(map.categoria ?? previo.categoria ?? "SIN CATEGORÍA").trim(),
+                subcategoria: String(map.subcategoria ?? previo.subcategoria ?? "").trim(),
+                general: map.general !== undefined && map.general !== "" ? this.parsearNumero(map.general, 0) : (previo.general || 0),
+                sf: map.sf !== undefined && map.sf !== "" ? this.parsearNumero(map.sf, 0) : (previo.sf || 0),
+                fermaca: map.fermaca !== undefined && map.fermaca !== "" ? this.parsearNumero(map.fermaca, 0) : (previo.fermaca || 0),
+                cantidad: map.cantidad !== undefined && map.cantidad !== "" ? parseInt(this.parsearNumero(map.cantidad, 1)) : (previo.cantidad || 1),
+                almacen_mcbo: map.almacenmcbo !== undefined && map.almacenmcbo !== "" ? this.parsearNumero(map.almacenmcbo, 0) : (previo.almacen_mcbo || 0),
+                almacen_ccs: map.almacenccs !== undefined && map.almacenccs !== "" ? this.parsearNumero(map.almacenccs, 0) : (previo.almacen_ccs || 0),
+                almacen_gua: map.almacengua !== undefined && map.almacengua !== "" ? this.parsearNumero(map.almacengua, 0) : (previo.almacen_gua || 0),
+                nuevo: map.nuevo !== undefined && map.nuevo !== "" ? this.parsearBooleano(map.nuevo) : Boolean(previo.nuevo),
+                reposicion: map.reposicion !== undefined && map.reposicion !== "" ? this.parsearBooleano(map.reposicion) : Boolean(previo.reposicion),
+                por_llegar: map.porllegar !== undefined && map.porllegar !== "" ? this.parsearBooleano(map.porllegar) : Boolean(previo.por_llegar),
+                ocultar_stock: map.ocultarstock !== undefined && map.ocultarstock !== "" ? this.parsearBooleano(map.ocultarstock) : Boolean(previo.ocultar_stock),
+                es_compuesto: map.escompuesto !== undefined && map.escompuesto !== "" ? this.parsearBooleano(map.escompuesto) : Boolean(previo.es_compuesto),
+                receta: String(map.receta ?? previo.receta ?? "").trim(),
+                imagen: String(map.imagen ?? previo.imagen ?? `${codigo}.jpg`).trim()
+            };
+        }).filter(Boolean);
+
+        return {
+            productos,
+            resumen: `Plantilla Completa (${productos.length} productos)`
+        };
     }
 };
