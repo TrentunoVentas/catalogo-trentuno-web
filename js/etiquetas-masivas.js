@@ -10,22 +10,35 @@
     const seleccionados = new Set();
 
     const obtenerCredencialesSupabase = () => {
-    return { url: "", key: "" };
-};
+        let url = "";
+        let key = "";
 
-    const sincronizarProductosEnMemoria = (codigos, cambios) => {
-        const setCod = new Set(codigos.map(c => String(c).trim()));
-        const arraysCandidatos = [window._productosPreviewCaptura, window.productosGlobal, window.allProducts, window.productos];
-        arraysCandidatos.forEach(arr => {
-            if (Array.isArray(arr)) {
-                arr.forEach(p => {
-                    if (p && setCod.has(String(p.codigo).trim())) {
-                        Object.assign(p, cambios);
-                    }
-                });
+        if (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG) {
+            url = SUPABASE_CONFIG.URL || SUPABASE_CONFIG.url || "";
+            key = SUPABASE_CONFIG.ANON_KEY || SUPABASE_CONFIG.anonKey || SUPABASE_CONFIG.key || "";
+        }
+
+        if ((!url || !key) && window._credencialesSupabaseCapturadas) {
+            url = url || window._credencialesSupabaseCapturadas.url || "";
+            key = key || window._credencialesSupabaseCapturadas.key || "";
+        }
+
+        if (!url || !key) {
+            const scripts = Array.from(document.querySelectorAll("script"));
+            for (const s of scripts) {
+                const txt = s.textContent || "";
+                if (!url) {
+                    const mU = txt.match(/https:\/\/[a-z0-9-]+\.supabase\.co/);
+                    if (mU) url = mU[0];
+                }
+                if (!key) {
+                    const mK = txt.match(/sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
+                    if (mK) key = mK[0];
+                }
             }
-        });
-        window.dispatchEvent(new Event("trentuno:productos-listos"));
+        }
+
+        return { url, key };
     };
 
     const aplicarEtiquetasMasivas = async (cambios) => {
@@ -273,5 +286,6 @@
         arrancar();
     }
 })();
+
 
 
