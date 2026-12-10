@@ -1,4 +1,5 @@
 ﻿window._cacheImagenesTrentuno = window._cacheImagenesTrentuno || new Map();
+window._urlsFallidasTrentuno = window._urlsFallidasTrentuno || new Set();
 
 const PDFGenerator = {
     filtrarYAgrupar(productos, opciones) {
@@ -123,12 +124,17 @@ const PDFGenerator = {
     },
 
     cargarImagenBase64(url) {
+        if (!url) return Promise.resolve(null);
         if (window._cacheImagenesTrentuno.has(url)) return Promise.resolve(window._cacheImagenesTrentuno.get(url));
+        if (window._urlsFallidasTrentuno.has(url)) return Promise.resolve(null);
+
         return new Promise((resolve) => {
-            if (!url) return resolve(null);
             const img = new Image();
             img.crossOrigin = "anonymous";
-            const timer = setTimeout(() => resolve(null), 3500);
+            const timer = setTimeout(() => {
+                window._urlsFallidasTrentuno.add(url);
+                resolve(null);
+            }, 2500);
             img.onload = () => {
                 clearTimeout(timer);
                 try {
@@ -142,9 +148,16 @@ const PDFGenerator = {
                     const res = { dataUrl: canvas.toDataURL("image/jpeg", 0.9), w: canvas.width, h: canvas.height };
                     window._cacheImagenesTrentuno.set(url, res);
                     resolve(res);
-                } catch (_) { resolve(null); }
+                } catch (_) {
+                    window._urlsFallidasTrentuno.add(url);
+                    resolve(null);
+                }
             };
-            img.onerror = () => { clearTimeout(timer); resolve(null); };
+            img.onerror = () => {
+                clearTimeout(timer);
+                window._urlsFallidasTrentuno.add(url);
+                resolve(null);
+            };
             img.src = url;
         });
     },
@@ -155,7 +168,7 @@ const PDFGenerator = {
 
     async resolverPrimeraImagen(urlsCandidatas) {
         for (const u of urlsCandidatas) {
-            if (!u) continue;
+            if (!u || window._urlsFallidasTrentuno.has(u)) continue;
             if (window._cacheImagenesTrentuno.has(u)) {
                 const cached = window._cacheImagenesTrentuno.get(u);
                 if (cached && cached.dataUrl) return u;
@@ -189,7 +202,7 @@ const PDFGenerator = {
                 if (!mapaSinExt.has(sinExt)) mapaSinExt.set(sinExt, realName);
             });
 
-            const exts = [".jpg", ".jpeg", ".png", ".webp"];
+            const exts = [".jpg", ".png", ".jpeg"];
             const candidatosMarcaPorProd = new Map();
             const candidatosImgPorProd = new Map();
 
@@ -207,10 +220,13 @@ const PDFGenerator = {
                     out.push(SupabaseService.getImageUrl(mapaSinExt.get(baseLower)));
                 }
 
-                if (/\.(jpg|jpeg|png|webp)$/i.test(clean)) {
-                    out.push(SupabaseService.getImageUrl(clean));
-                } else {
-                    exts.forEach(ext => out.push(SupabaseService.getImageUrl(`${clean}${ext}`)));
+                // Solo probar extensiones si el bucket no devolvió inventario
+                if (out.length === 0 && archivosReales.size === 0) {
+                    if (/\.(jpg|jpeg|png|webp)$/i.test(clean)) {
+                        out.push(SupabaseService.getImageUrl(clean));
+                    } else {
+                        exts.forEach(ext => out.push(SupabaseService.getImageUrl(`${clean}${ext}`)));
+                    }
                 }
                 return Array.from(new Set(out));
             };
@@ -235,30 +251,42 @@ const PDFGenerator = {
             const urlMarcaPorProd = new Map();
             const urlImagenPorProd = new Map();
 
-            // Resolver primero los que ya están exactos en el inventario del bucket (sin probar extensiones a ciegas)
-            const pendientesResolver = [];
+            // Deduplicar listas de candidatos idénticas (por ejemplo, todos los productos de HOLZ comparten la misma marca)
+            const tareasUnicas = new Map();
             Object.values(agrupado).forEach(lista => {
                 lista.forEach(p => {
                     const cod = String(p.codigo || "").trim();
                     const cM = candidatosMarcaPorProd.get(cod) || [];
                     const cI = candidatosImgPorProd.get(cod) || [];
-                    if (cM.length > 0) pendientesResolver.push({ tipo: "marca", cod, cands: cM });
-                    if (cI.length > 0) pendientesResolver.push({ tipo: "imagen", cod, cands: cI });
+                    if (cM.length > 0) tareasUnicas.set(`marca:${cM.join("|")}`, { tipo: "marca", cod, cands: cM });
+                    if (cI.length > 0) tareasUnicas.set(`img:${cod}:${cI.join("|")}`, { tipo: "imagen", cod, cands: cI });
                 });
             });
 
-            for (let i = 0; i < pendientesResolver.length; i += 15) {
-                const lote = pendientesResolver.slice(i, i + 15);
+            const listaTareas = Array.from(tareasUnicas.values());
+            for (let i = 0; i < listaTareas.length; i += 25) {
+                const lote = listaTareas.slice(i, i + 25);
                 const stepEl = document.getElementById("pdf-step-txt");
-                if (stepEl) stepEl.textContent = `Cargando fotos del catálogo (${Math.min(i + 15, pendientesResolver.length)} de ${pendientesResolver.length})...`;
+                if (stepEl) stepEl.textContent = `Cargando fotos del catálogo (${Math.min(i + 25, listaTareas.length)} de ${listaTareas.length})...`;
                 await Promise.all(lote.map(async item => {
                     const valida = await this.resolverPrimeraImagen(item.cands);
                     if (valida) {
-                        if (item.tipo === "marca") urlMarcaPorProd.set(item.cod, valida);
+                        if (item.tipo === "marca") urlMarcaPorProd.set(item.cands[0], valida);
                         if (item.tipo === "imagen") urlImagenPorProd.set(item.cod, valida);
                     }
                 }));
             }
+
+            // Asignar la URL de marca resuelta a cada código
+            Object.values(agrupado).forEach(lista => {
+                lista.forEach(p => {
+                    const cod = String(p.codigo || "").trim();
+                    const cM = candidatosMarcaPorProd.get(cod) || [];
+                    if (cM.length > 0 && urlMarcaPorProd.has(cM[0])) {
+                        urlMarcaPorProd.set(cod, urlMarcaPorProd.get(cM[0]));
+                    }
+                });
+            });
 
             const stepEl = document.getElementById("pdf-step-txt");
             if (stepEl) stepEl.textContent = "Construyendo páginas vectoriales...";
