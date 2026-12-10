@@ -12,39 +12,27 @@ body {
     color: var(--brand-charcoal);
 }
 
-/* Scrollbars minimalistas */
-::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-}
-::-webkit-scrollbar-track {
-    background: #f1f1ef;
-}
-::-webkit-scrollbar-thumb {
-    background: #c5c5c0;
-    border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-    background: var(--brand-charcoal);
-}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f1f1ef; }
+::-webkit-scrollbar-thumb { background: #c5c5c0; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--brand-charcoal); }
 
-/* Estilos exclusivos de la Plantilla PDF */
+/* Estilos exactos de tu Plantilla PDF Original */
 .pdf-container {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    color: #3D3935;
+    color: #333;
     background: white;
     width: 100%;
 }
 
 .pdf-header-banner {
-    background-color: #3D441E !important;
+    background-color: #435b34 !important;
     color: white !important;
-    padding: 16px 24px;
+    padding: 20px 25px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 12px;
-    border-bottom: 4px solid #BC5E58;
+    margin-bottom: 15px;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
@@ -52,15 +40,15 @@ body {
 .pdf-table {
     width: 100%;
     border-collapse: collapse;
-    margin-top: 4px;
+    margin-top: 5px;
 }
 
 .pdf-table th, .pdf-table td {
-    border: 1px solid #3D3935;
+    border: 1px solid #222;
 }
 
 .pdf-table th {
-    background-color: #3D3935 !important;
+    background-color: #111 !important;
     color: white !important;
     font-size: 11px;
     padding: 6px;
@@ -70,7 +58,7 @@ body {
 }
 
 .pdf-cat-row td {
-    background-color: #3D441E !important;
+    background-color: #0b131a !important;
     color: white !important;
     font-weight: bold;
     padding: 6px 12px;
@@ -85,39 +73,36 @@ body {
     break-inside: avoid;
 }
 
-/* Badges corporativos sobre imágenes */
+/* Badges originales */
 .badge-nuevo {
-    background-color: #BC5E58 !important;
+    background-color: #5DADE2 !important;
     color: white !important;
-    padding: 2px 6px;
-    border-radius: 3px;
-    font-size: 7px;
+    padding: 2px 5px;
+    border-radius: 4px;
+    font-size: 6.5px;
     font-weight: bold;
-    letter-spacing: 0.4px;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
 
 .badge-reposicion {
-    background-color: #B3D2B5 !important;
-    color: #3D441E !important;
-    padding: 2px 6px;
-    border-radius: 3px;
-    font-size: 7px;
+    background-color: #A9DFBF !important;
+    color: #145A32 !important;
+    padding: 2px 5px;
+    border-radius: 4px;
+    font-size: 6.5px;
     font-weight: bold;
-    letter-spacing: 0.4px;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
 
 .badge-llegar {
-    background-color: #F1C1AA !important;
-    color: #3D3935 !important;
-    padding: 2px 6px;
-    border-radius: 3px;
-    font-size: 7px;
+    background-color: #5D6D7E !important;
+    color: white !important;
+    padding: 2px 5px;
+    border-radius: 4px;
+    font-size: 6.5px;
     font-weight: bold;
-    letter-spacing: 0.4px;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
