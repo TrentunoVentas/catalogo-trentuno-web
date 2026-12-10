@@ -21,6 +21,10 @@ const ExcelSync = {
         return isNaN(num) ? defecto : num;
     },
 
+    async procesarArchivoExcel(file, productosExistentes = []) {
+        return await this.leerArchivo(file, productosExistentes);
+    },
+
     async leerArchivo(file, productosExistentes = []) {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -222,3 +226,4 @@ const ExcelSync = {
         };
     }
 };
+
