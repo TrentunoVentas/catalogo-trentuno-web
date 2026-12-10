@@ -1,4 +1,4 @@
-﻿// Módulo independiente de Edición Masiva de Etiquetas (v2)
+﻿// Módulo independiente de Edición Masiva de Etiquetas (v7)
 // Actúa ÚNICAMENTE dentro del "GESTOR DE INVENTARIO TOTAL" y nunca en la vista previa del catálogo
 (function () {
     const SVG = {
@@ -8,6 +8,42 @@
     };
 
     const seleccionados = new Set();
+
+    window._productosPreviewCaptura = window._productosPreviewCaptura || [];
+    window._credencialesSupabaseCapturadas = window._credencialesSupabaseCapturadas || null;
+
+    if (!window._fetchPreviewInstalado && typeof window.fetch === "function") {
+        window._fetchPreviewInstalado = true;
+        const fetchOriginal = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+            const resp = await fetchOriginal(...args);
+            try {
+                const reqUrl = typeof args[0] === "string" ? args[0] : (args[0]?.url || "");
+                if (reqUrl.includes("supabase.co")) {
+                    const mU = reqUrl.match(/https:\/\/[a-z0-9-]+\.supabase\.co/);
+                    const opts = args[1] || {};
+                    const hdrs = opts.headers || {};
+                    const apiKey = hdrs.apikey || hdrs.Apikey || (typeof hdrs.get === "function" ? hdrs.get("apikey") : "");
+                    if (mU || apiKey) {
+                        window._credencialesSupabaseCapturadas = {
+                            url: (window._credencialesSupabaseCapturadas && window._credencialesSupabaseCapturadas.url) || (mU ? mU[0] : ""),
+                            key: (window._credencialesSupabaseCapturadas && window._credencialesSupabaseCapturadas.key) || apiKey || ""
+                        };
+                    }
+                }
+                if (reqUrl.includes("/rest/v1/productos") && resp.ok) {
+                    const clon = resp.clone();
+                    clon.json().then(data => {
+                        if (Array.isArray(data) && data.length > 0 && data[0] && "codigo" in data[0]) {
+                            window._productosPreviewCaptura = data;
+                            window.dispatchEvent(new Event("trentuno:productos-listos"));
+                        }
+                    }).catch(() => {});
+                }
+            } catch (_) {}
+            return resp;
+        };
+    }
 
     const obtenerCredencialesSupabase = () => {
         let url = "";
@@ -41,65 +77,35 @@
         return { url, key };
     };
 
-    const aplicarEtiquetasMasivas = async (cambios) => {
-    const codigos = Array.from(seleccionados);
-    if (codigos.length === 0) return;
-
-    const { url, key } = obtenerCredencialesSupabase();
-    const barra = document.getElementById("barra-edicion-masiva");
-    const estadoEl = document.getElementById("masiva-estado-txt");
-    if (estadoEl) estadoEl.textContent = `Actualizando ${codigos.length} producto(s)...`;
-    if (barra) barra.style.opacity = "0.75";
-
-    try {
-        if (!url || !key) {
-            throw new Error("Faltan URL o clave de Supabase");
-        }
-
-        const headers = {
-            "Content-Type": "application/json",
-            "apikey": key,
-            "Authorization": `Bearer ${key}`,
-            "Prefer": "return=minimal"
-        };
-
-        let guardados = 0;
-        // Actualizar en lotes limpios usando comillas escapadas sin encodeURIComponent interno
-        for (let i = 0; i < codigos.length; i += 25) {
-            const loteRaw = codigos.slice(i, i + 25).map(c => `"${String(c).replace(/"/g, '\\"')}"`).join(",");
-            const endpoint = `${url}/rest/v1/productos?codigo=in.(${encodeURIComponent(loteRaw)})`;
-            const resp = await fetch(endpoint, {
-                method: "PATCH",
-                headers,
-                body: JSON.stringify(cambios)
-            });
-
-            if (!resp.ok) {
-                const errTxt = await resp.text().catch(() => "");
-                throw new Error(`Supabase ${resp.status}: ${errTxt || resp.statusText}`);
+    const sincronizarProductosEnMemoria = (codigos, cambios) => {
+        const setCod = new Set(codigos.map(c => String(c).trim()));
+        const arraysCandidatos = [window._productosPreviewCaptura, window.productosGlobal, window.allProducts, window.productos];
+        arraysCandidatos.forEach(arr => {
+            if (Array.isArray(arr)) {
+                arr.forEach(p => {
+                    if (p && setCod.has(String(p.codigo).trim())) {
+                        Object.assign(p, cambios);
+                    }
+                });
             }
-            guardados += codigos.slice(i, i + 25).length;
-        }
+        });
+        window.dispatchEvent(new Event("trentuno:productos-listos"));
+    };
 
-        sincronizarProductosEnMemoria(codigos, cambios);
-        seleccionados.clear();
-        actualizarBarraMasiva();
-        refrescarTablaGestor(codigos, cambios);
-        if (estadoEl) estadoEl.textContent = `Listo: ${guardados} producto(s) actualizados en Supabase.`;
-    } catch (err) {
-        console.error("Error en edición masiva:", err);
-        if (estadoEl) estadoEl.textContent = `Error: ${err.message || "no se pudo actualizar"}`;
-    } finally {
-        if (barra) barra.style.opacity = "1";
-    }
-};
+    const actualizarBarraMasiva = () => {
+        const barra = document.getElementById("barra-edicion-masiva");
+        const countEl = document.getElementById("masiva-count-badge");
+        if (!barra) return;
+        if (countEl) countEl.textContent = `${seleccionados.size} seleccionado${seleccionados.size === 1 ? "" : "s"}`;
+        barra.style.display = seleccionados.size > 0 ? "flex" : "none";
+    };
 
     const refrescarTablaGestor = (codigos, cambios) => {
-        const setCod = new Set(codigos);
+        const setCod = new Set(codigos.map(c => String(c).trim()));
         const filas = Array.from(document.querySelectorAll("table tbody tr")).filter(tr => !tr.closest("#seccion-preview-catalogo"));
         filas.forEach(tr => {
             const chk = tr.querySelector("input.chk-masiva-prod");
-            const cod = chk ? chk.value : "";
+            const cod = chk ? String(chk.value).trim() : "";
             if (!cod || !setCod.has(cod)) return;
             if (chk) chk.checked = false;
 
@@ -120,12 +126,56 @@
         });
     };
 
-    const actualizarBarraMasiva = () => {
+    const aplicarEtiquetasMasivas = async (cambios) => {
+        const codigos = Array.from(seleccionados);
+        if (codigos.length === 0) return;
+
+        const { url, key } = obtenerCredencialesSupabase();
         const barra = document.getElementById("barra-edicion-masiva");
-        const countEl = document.getElementById("masiva-count-badge");
-        if (!barra) return;
-        if (countEl) countEl.textContent = `${seleccionados.size} seleccionado${seleccionados.size === 1 ? "" : "s"}`;
-        barra.style.display = seleccionados.size > 0 ? "flex" : "none";
+        const estadoEl = document.getElementById("masiva-estado-txt");
+        if (estadoEl) estadoEl.textContent = `Actualizando ${codigos.length} producto(s)...`;
+        if (barra) barra.style.opacity = "0.75";
+
+        try {
+            if (!url || !key) {
+                throw new Error("Faltan URL o clave de Supabase");
+            }
+
+            const headers = {
+                "Content-Type": "application/json",
+                "apikey": key,
+                "Authorization": `Bearer ${key}`,
+                "Prefer": "return=minimal"
+            };
+
+            let guardados = 0;
+            for (let i = 0; i < codigos.length; i += 25) {
+                const loteRaw = codigos.slice(i, i + 25).map(c => `"${String(c).replace(/"/g, '\\"')}"`).join(",");
+                const endpoint = `${url}/rest/v1/productos?codigo=in.(${encodeURIComponent(loteRaw)})`;
+                const resp = await fetch(endpoint, {
+                    method: "PATCH",
+                    headers,
+                    body: JSON.stringify(cambios)
+                });
+
+                if (!resp.ok) {
+                    const errTxt = await resp.text().catch(() => "");
+                    throw new Error(`Supabase ${resp.status}: ${errTxt || resp.statusText}`);
+                }
+                guardados += codigos.slice(i, i + 25).length;
+            }
+
+            sincronizarProductosEnMemoria(codigos, cambios);
+            seleccionados.clear();
+            actualizarBarraMasiva();
+            refrescarTablaGestor(codigos, cambios);
+            if (estadoEl) estadoEl.textContent = `Listo: ${guardados} producto(s) actualizados en Supabase.`;
+        } catch (err) {
+            console.error("Error en edición masiva:", err);
+            if (estadoEl) estadoEl.textContent = `Error: ${err.message || "no se pudo actualizar"}`;
+        } finally {
+            if (barra) barra.style.opacity = "1";
+        }
     };
 
     const limpiarControlesFueraDelGestor = () => {
@@ -286,6 +336,3 @@
         arrancar();
     }
 })();
-
-
-
