@@ -109,7 +109,7 @@ const App = {
         vincularBotonExcel("btn-importar-estructura", "input-excel-estructura", "procesarEstructura");
         vincularBotonExcel("btn-importar-stock", "input-excel-stock", "procesarStockOdoo");
         vincularBotonExcel("btn-importar-precios", "input-excel-precios", "procesarPreciosOdoo");
-        document.getElementById("filtro-categoria").addEventListener("change", (e) => {
+        document.getElementById("filtro-categoria")?.addEventListener("change", (e) => {
             const seleccionados = Array.from(e.target.selectedOptions).map(o => o.value);
             const selSub = document.getElementById("filtro-subcategoria");
             if (seleccionados.length === 1 && seleccionados[0] !== "Todas") {
@@ -122,7 +122,7 @@ const App = {
 
         
 
-        document.getElementById("btn-generar-pdf").addEventListener("click", async () => {
+        document.getElementById("btn-generar-pdf")?.addEventListener("click", async () => {
             const almacenes = [];
             if (document.getElementById("alm-mcbo").checked) almacenes.push("Almacen Mcbo");
             if (document.getElementById("alm-ccs").checked) almacenes.push("Almacen Ccs");
@@ -172,12 +172,12 @@ const App = {
             }
         });
 
-        document.getElementById("btn-abrir-inventario").addEventListener("click", () => {
+        document.getElementById("btn-abrir-inventario")?.addEventListener("click", () => {
             document.getElementById("modal-inventario").classList.remove("hidden");
             InventarioUI.renderizarTabla(this.productos);
         });
 
-        document.getElementById("inv-buscar").addEventListener("input", () => {
+        document.getElementById("inv-buscar")?.addEventListener("input", () => {
             InventarioUI.paginaActual = 1;
             InventarioUI.renderizarTabla(this.productos);
         });
@@ -195,7 +195,7 @@ const App = {
             }
         });
 
-        document.getElementById("prod-img-file").addEventListener("change", (e) => {
+        document.getElementById("prod-img-file")?.addEventListener("change", (e) => {
             const file = e.target.files[0];
             if (file) {
                 InventarioUI.imagenBlobPendiente = file;
@@ -203,7 +203,7 @@ const App = {
             }
         });
 
-        document.getElementById("prod-categoria").addEventListener("change", (e) => {
+        document.getElementById("prod-categoria")?.addEventListener("change", (e) => {
             const subs = this.config.categorias[e.target.value] || [];
             document.getElementById("prod-subcategoria").innerHTML = `<option value="">-- Ninguna --</option>` +
                 subs.map(s => `<option value="${s}">${s}</option>`).join("");
@@ -386,6 +386,7 @@ const App = {
 };
 
 document.addEventListener("DOMContentLoaded", () => App.init());
+
 
 
 

@@ -41,11 +41,24 @@
                 <span class="w-2 h-2 rounded-full bg-[#B3D2B5]"></span>
                 <span id="lbl-estado" class="text-xs font-medium text-stone-200">Iniciando sistema...</span>
             </div>
-            <label class="cursor-pointer bg-[#BC5E58] hover:bg-[#a64e48] text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-sm transition inline-flex items-center gap-2">
-                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
-                <span>Importar Excel</span>
-                
-            </label>
+            <div class="flex flex-wrap items-center gap-2">
+    
+    
+    
+
+    <button id="btn-descargar-plantilla" class="bg-[#3D3935] hover:bg-stone-700 text-stone-200 border border-stone-500 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+        <span>📥 Plantilla</span>
+    </button>
+    <button id="btn-importar-estructura" class="bg-[#B3D2B5] hover:bg-[#9ec4a1] text-[#3D441E] px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+        <span>1. Estructura Catálogo</span>
+    </button>
+    <button id="btn-importar-stock" class="bg-[#F1C1AA] hover:bg-[#e8b095] text-[#3D3935] px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+        <span>2. Stock (Odoo)</span>
+    </button>
+    <button id="btn-importar-precios" class="bg-[#BC5E58] hover:bg-[#a64e48] text-white px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+        <span>3. Precios (Odoo)</span>
+    </button>
+</div>
         </div>
     </header>
 
@@ -426,12 +439,13 @@
     <!-- Scripts de la aplicación -->
     <script src="js/config.js"></script>
     <script src="js/supabase-client.js"></script>
-    <script src="js/excel-sync.js?v=14"></script>
+    <script src="js/excel-sync.js?v=15"></script>
     <script src="js/pdf-generator.js?v=7"></script>
     <script src="js/inventario-ui.js"></script>
-    <script src="js/app.js?v=14"></script>
+    <script src="js/app.js?v=15"></script>
 </body>
 </html>
+
 
 
 
