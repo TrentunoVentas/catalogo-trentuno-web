@@ -1,4 +1,4 @@
-﻿// Motor de filtrado, cálculo de kits y generación de PDF idéntico a plantilla original Trentuno
+﻿// Motor de filtrado, cálculo de kits y generación de PDF paginado hoja por hoja (idéntico a plantilla original)
 const PDFGenerator = {
     filtrarYAgrupar(productos, opciones) {
         const {
@@ -122,119 +122,172 @@ const PDFGenerator = {
         return SupabaseService.getImageUrl(`${m}.jpg`);
     },
 
-    construirHTML(agrupado, cols) {
-        const totalCols = Object.values(cols).filter(Boolean).length;
+    generarTheadHTML(cols) {
+        return `
+        <thead>
+            <tr>
+                ${cols.marca ? '<th style="width: 12%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222; text-align:center;">Marca</th>' : ''}
+                ${cols.codigo ? '<th style="width: 15%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222; text-align:center;">Código</th>' : ''}
+                ${cols.imagen ? '<th style="width: 24%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222; text-align:center;">Imagen</th>' : ''}
+                ${cols.descripcion ? '<th style="width: 31%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222; text-align:center;">Descripción</th>' : ''}
+                ${cols.precio ? '<th style="width: 10%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222; text-align:center;">Precio</th>' : ''}
+                ${cols.cantidad ? '<th style="width: 8%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222; text-align:center;">Cantidad</th>' : ''}
+            </tr>
+        </thead>`;
+    },
 
-        let html = `
-        <div class="pdf-container" style="width: 184mm; margin: 0 auto; box-sizing: border-box;">
-            <div style="background-color: #435b34; color: white; padding: 20px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; box-sizing: border-box;">
-                <div style="font-size: 22px; font-weight: bold; letter-spacing: 1px;">LISTA DE PRODUCTOS</div>
-                <div style="font-size: 20px; font-weight: bold; letter-spacing: 2px;">TRENTUNO</div>
-            </div>
-            <table class="pdf-table" style="width: 100%; table-layout: fixed; border-collapse: collapse; border: 1.5px solid #222; box-sizing: border-box;">
-                <thead style="display: table-header-group;">
-                    <tr>
-                        ${cols.marca ? '<th style="width: 12%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Marca</th>' : ''}
-                        ${cols.codigo ? '<th style="width: 15%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Código</th>' : ''}
-                        ${cols.imagen ? '<th style="width: 24%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Imagen</th>' : ''}
-                        ${cols.descripcion ? '<th style="width: 31%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Descripción</th>' : ''}
-                        ${cols.precio ? '<th style="width: 10%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Precio</th>' : ''}
-                        ${cols.cantidad ? '<th style="width: 8%; background:#111; color:#fff; padding:6px; font-size:11px; border: 1px solid #222;">Cantidad</th>' : ''}
-                    </tr>
-                </thead>
-                <tbody>`;
+    generarFilaCategoriaHTML(categoria, totalCols) {
+        return `
+        <tr data-tipo="cat">
+            <td colspan="${totalCols}" style="background-color: #0b131a; color: white; font-weight: bold; padding: 6px 12px; font-size: 12px; letter-spacing: 0.5px; border: 1px solid #222;">
+                ${categoria.toUpperCase()} <span style="font-weight: normal; font-size: 10px; color: #aaa;">| HERRAJES</span>
+            </td>
+        </tr>`;
+    },
 
-        Object.entries(agrupado).forEach(([categoria, productos]) => {
-            html += `
-                <tr class="pdf-cat-row" style="page-break-after: avoid; break-after: avoid;">
-                    <td colspan="${totalCols}" style="background-color: #0b131a; color: white; font-weight: bold; padding: 6px 12px; font-size: 12px; letter-spacing: 0.5px; border: 1px solid #222;">
-                        ${categoria.toUpperCase()} <span style="font-weight: normal; font-size: 10px; color: #aaa;">| HERRAJES</span>
-                    </td>
-                </tr>`;
+    generarFilaProductoHTML(p, cols) {
+        const urlMarca = this.resolverUrlMarca(p.marca);
+        const nombreMarcaLimpio = String(p.marca || "").replace(/\.[^/.]+$/, "").toUpperCase();
+        const imgNombre = p.imagen || `${p.codigo}.jpg`;
+        const urlImg = SupabaseService.getImageUrl(imgNombre);
+        const descHtml = String(p.descripcion || "").replace(/\n/g, "<br>");
 
-            productos.forEach(p => {
-                const urlMarca = this.resolverUrlMarca(p.marca);
-                const nombreMarcaLimpio = String(p.marca || "").replace(/\.[^/.]+$/, "").toUpperCase();
-                const imgNombre = p.imagen || `${p.codigo}.jpg`;
-                const urlImg = SupabaseService.getImageUrl(imgNombre);
-                const descHtml = String(p.descripcion || "").replace(/\n/g, "<br>");
-
-                html += `<tr class="pdf-item-row" style="page-break-inside: avoid; break-inside: avoid;">`;
-                
-                if (cols.marca) {
-                    html += `<td style="text-align: center; vertical-align: middle; padding: 6px; border: 1px solid #222;">
-                        ${urlMarca ? `
-                            <img src="${urlMarca}" crossorigin="anonymous" style="max-width: 72px; max-height: 45px; object-fit: contain; margin: 0 auto;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                            <span style="display:none; font-weight:bold; font-size:11px; color:#222;">${nombreMarcaLimpio}</span>
-                        ` : ''}
-                    </td>`;
-                }
-
-                if (cols.codigo) {
-                    html += `<td style="text-align: center; vertical-align: middle; font-weight: bold; font-size: 11px; word-break: break-word; padding: 6px; color: #222; border: 1px solid #222;">${p.codigo}</td>`;
-                }
-
-                if (cols.imagen) {
-                    html += `<td style="vertical-align: middle; text-align: center; padding: 5px; border: 1px solid #222;">
-                        <div style="width: 100%; height: 110px; position: relative; display: flex; align-items: center; justify-content: center;">
-                            <div style="position: absolute; top: 2px; left: 2px; display: flex; flex-direction: column; gap: 2px; z-index: 10; text-align: left;">
-                                ${p.nuevo ? '<span style="background:#5DADE2; color:#fff; padding:2px 5px; border-radius:4px; font-size:6.5px; font-weight:bold;">NUEVO</span>' : ''}
-                                ${p.reposicion ? '<span style="background:#A9DFBF; color:#145A32; padding:2px 5px; border-radius:4px; font-size:6.5px; font-weight:bold;">REPOSICIÓN</span>' : ''}
-                                ${p.por_llegar ? '<span style="background:#5D6D7E; color:#fff; padding:2px 5px; border-radius:4px; font-size:6.5px; font-weight:bold;">POR LLEGAR</span>' : ''}
-                            </div>
-                            <img src="${urlImg}" crossorigin="anonymous" style="max-width: 110px; max-height: 104px; object-fit: contain; display: block;" onerror="this.style.display='none'">
-                        </div>
-                    </td>`;
-                }
-
-                if (cols.descripcion) {
-                    html += `<td style="vertical-align: middle; padding: 6px 8px; font-size: 10.5px; line-height: 1.28; color: #333; border: 1px solid #222; word-wrap: break-word;">${descHtml}</td>`;
-                }
-
-                if (cols.precio) {
-                    html += `<td style="text-align: center; vertical-align: middle; font-weight: bold; font-size: 11px; white-space: nowrap; padding: 6px; color: #222; border: 1px solid #222;">$ ${p.precio_final.toFixed(2)}</td>`;
-                }
-
-                if (cols.cantidad) {
-                    html += `<td style="text-align: center; vertical-align: middle; font-weight: bold; font-size: 11px; padding: 6px; color: #222; border: 1px solid #222;">${p.cantidad || 1}</td>`;
-                }
-
-                html += `</tr>`;
-            });
-        });
-
-        html += `</tbody></table></div>`;
+        let html = `<tr data-tipo="item">`;
+        if (cols.marca) {
+            html += `<td style="text-align: center; vertical-align: middle; padding: 6px; border: 1px solid #222;">
+                ${urlMarca ? `
+                    <img src="${urlMarca}" crossorigin="anonymous" style="max-width: 72px; max-height: 45px; object-fit: contain; margin: 0 auto;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                    <span style="display:none; font-weight:bold; font-size:11px; color:#222;">${nombreMarcaLimpio}</span>
+                ` : ''}
+            </td>`;
+        }
+        if (cols.codigo) {
+            html += `<td style="text-align: center; vertical-align: middle; font-weight: bold; font-size: 11px; word-break: break-word; padding: 6px; color: #222; border: 1px solid #222;">${p.codigo}</td>`;
+        }
+        if (cols.imagen) {
+            html += `<td style="vertical-align: middle; text-align: center; padding: 5px; border: 1px solid #222;">
+                <div style="width: 100%; height: 108px; position: relative; display: flex; align-items: center; justify-content: center;">
+                    <div style="position: absolute; top: 2px; left: 2px; display: flex; flex-direction: column; gap: 2px; z-index: 10; text-align: left;">
+                        ${p.nuevo ? '<span style="background:#5DADE2; color:#fff; padding:2px 5px; border-radius:4px; font-size:6.5px; font-weight:bold;">NUEVO</span>' : ''}
+                        ${p.reposicion ? '<span style="background:#A9DFBF; color:#145A32; padding:2px 5px; border-radius:4px; font-size:6.5px; font-weight:bold;">REPOSICIÓN</span>' : ''}
+                        ${p.por_llegar ? '<span style="background:#5D6D7E; color:#fff; padding:2px 5px; border-radius:4px; font-size:6.5px; font-weight:bold;">POR LLEGAR</span>' : ''}
+                    </div>
+                    <img src="${urlImg}" crossorigin="anonymous" style="max-width: 108px; max-height: 102px; object-fit: contain; display: block;" onerror="this.style.display='none'">
+                </div>
+            </td>`;
+        }
+        if (cols.descripcion) {
+            html += `<td style="vertical-align: middle; padding: 6px 8px; font-size: 10.5px; line-height: 1.28; color: #333; border: 1px solid #222; word-wrap: break-word;">${descHtml}</td>`;
+        }
+        if (cols.precio) {
+            html += `<td style="text-align: center; vertical-align: middle; font-weight: bold; font-size: 11px; white-space: nowrap; padding: 6px; color: #222; border: 1px solid #222;">$ ${p.precio_final.toFixed(2)}</td>`;
+        }
+        if (cols.cantidad) {
+            html += `<td style="text-align: center; vertical-align: middle; font-weight: bold; font-size: 11px; padding: 6px; color: #222; border: 1px solid #222;">${p.cantidad || 1}</td>`;
+        }
+        html += `</tr>`;
         return html;
     },
 
     async exportarPDF(agrupado, opciones, cols) {
         const nombreArchivo = this.generarNombreArchivo(opciones);
         const fechaHoy = new Date().toLocaleDateString("es-VE");
+        const totalCols = Object.values(cols).filter(Boolean).length;
         const contenedor = document.getElementById("pdf-render-area");
-        contenedor.innerHTML = this.construirHTML(agrupado, cols);
+
+        // 1. Medir altura real de cada fila en un contenedor temporal oculto
+        let rowsHTML = "";
+        Object.entries(agrupado).forEach(([categoria, productos]) => {
+            rowsHTML += this.generarFilaCategoriaHTML(categoria, totalCols);
+            productos.forEach(p => {
+                rowsHTML += this.generarFilaProductoHTML(p, cols);
+            });
+        });
+
+        contenedor.innerHTML = `
+            <div style="width: 186mm; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+                <div id="measure-banner" style="background-color: #435b34; color: white; padding: 20px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+                    <div style="font-size: 22px; font-weight: bold; letter-spacing: 1px;">LISTA DE PRODUCTOS</div>
+                    <div style="font-size: 20px; font-weight: bold; letter-spacing: 2px;">TRENTUNO</div>
+                </div>
+                <table id="measure-table" style="width: 100%; table-layout: fixed; border-collapse: collapse;">
+                    ${this.generarTheadHTML(cols)}
+                    <tbody>${rowsHTML}</tbody>
+                </table>
+            </div>`;
         contenedor.classList.remove("hidden");
 
+        // Esperar un instante a que el navegador calcule alturas
+        await new Promise(r => setTimeout(r, 80));
+
+        const bannerH = document.getElementById("measure-banner").offsetHeight + 14;
+        const theadH = document.querySelector("#measure-table thead").offsetHeight;
+        const trs = Array.from(document.querySelectorAll("#measure-table tbody tr"));
+
+        // Altura útil en píxeles de una página A4 (297mm - 24mm márgenes = 273mm -> ~1020px a 96dpi)
+        const PAGE_HEIGHT_PX = 995;
+        const paginas = [];
+        let paginaActual = [];
+        let alturaUsada = bannerH + theadH;
+
+        for (let i = 0; i < trs.length; i++) {
+            const tr = trs[i];
+            const h = tr.offsetHeight;
+            const esCat = tr.getAttribute("data-tipo") === "cat";
+            const nextH = (esCat && trs[i + 1]) ? trs[i + 1].offsetHeight : 0;
+
+            // Si es categoría y no cabe junto con su primer producto, pasar a la siguiente página
+            if (alturaUsada + h + nextH > PAGE_HEIGHT_PX && paginaActual.length > 0) {
+                paginas.push(paginaActual);
+                paginaActual = [];
+                alturaUsada = theadH; // En páginas 2+ no va banner verde, solo el thead negro
+            }
+
+            paginaActual.push(tr.outerHTML);
+            alturaUsada += h;
+        }
+        if (paginaActual.length > 0) paginas.push(paginaActual);
+
+        // 2. Construir cada hoja A4 cerrada con su propio encabezado, tabla cerrada y pie de página
+        const totalPaginas = paginas.length;
+        let finalHTML = "";
+
+        paginas.forEach((filasPagina, idx) => {
+            const numPag = idx + 1;
+            const esUltima = numPag === totalPaginas;
+            const bannerHTML = numPag === 1 ? `
+                <div style="background-color: #435b34; color: white; padding: 20px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; box-sizing: border-box;">
+                    <div style="font-size: 22px; font-weight: bold; letter-spacing: 1px;">LISTA DE PRODUCTOS</div>
+                    <div style="font-size: 20px; font-weight: bold; letter-spacing: 2px;">TRENTUNO</div>
+                </div>` : "";
+
+            finalHTML += `
+            <div style="width: 210mm; height: 296.5mm; padding: 10mm 12mm 10mm 12mm; box-sizing: border-box; background: white; position: relative; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; ${!esUltima ? 'page-break-after: always; break-after: page;' : ''}">
+                ${bannerHTML}
+                <table style="width: 100%; table-layout: fixed; border-collapse: collapse; border: 1.5px solid #222;">
+                    ${this.generarTheadHTML(cols)}
+                    <tbody>
+                        ${filasPagina.join("")}
+                    </tbody>
+                </table>
+                <div style="position: absolute; bottom: 8mm; left: 12mm; right: 12mm; display: flex; justify-content: space-between; font-size: 9.5px; color: #555;">
+                    <span>Trentuno Herrajes - Fecha: ${fechaHoy}</span>
+                    <span>Pág. ${numPag} / ${totalPaginas}</span>
+                </div>
+            </div>`;
+        });
+
+        contenedor.innerHTML = finalHTML;
+
         const opt = {
-            margin: [10, 12, 14, 12],
+            margin: 0,
             filename: nombreArchivo,
             image: { type: "jpeg", quality: 1.0 },
             html2canvas: { scale: 3, useCORS: true, logging: false, imageTimeout: 15000 },
-            jsPDF: { unit: "mm", format: "a4", orientation: "portrait", compress: false },
-            pagebreak: { mode: ["css", "legacy"], avoid: [".pdf-item-row", ".pdf-cat-row"] }
+            jsPDF: { unit: "mm", format: "a4", orientation: "portrait", compress: false }
         };
 
-        const worker = html2pdf().set(opt).from(contenedor).toPdf();
-        await worker.get("pdf").then((pdf) => {
-            const totalPages = pdf.internal.getNumberOfPages();
-            for (let i = 1; i <= totalPages; i++) {
-                pdf.setPage(i);
-                pdf.setFont("helvetica", "normal");
-                pdf.setFontSize(8);
-                pdf.setTextColor(85, 85, 85);
-                pdf.text(`Trentuno Herrajes - Fecha: ${fechaHoy}`, 12, 290);
-                pdf.text(`Pág. ${i} / ${totalPages}`, 198, 290, { align: "right" });
-            }
-        }).save();
+        await html2pdf().set(opt).from(contenedor).save();
 
         contenedor.classList.add("hidden");
         contenedor.innerHTML = "";
