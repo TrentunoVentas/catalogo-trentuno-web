@@ -6,7 +6,12 @@ window.addEventListener("load", () => {
             try {
                 let lista = (typeof App !== "undefined" && Array.isArray(App.productos)) ? App.productos : [];
                 if (lista.length === 0 && typeof SupabaseService !== "undefined") {
-                    lista = await SupabaseService.obtenerProductos();
+                    if (typeof SupabaseService.obtenerProductos === "function") {
+                        lista = await SupabaseService.obtenerProductos();
+                    } else if (SupabaseService.client) {
+                        const { data } = await SupabaseService.client.from("productos").select("*");
+                        lista = data || [];
+                    }
                 }
                 ExcelSync.descargarPlantillaEstructura(lista || []);
             } catch (err) {
@@ -14,6 +19,41 @@ window.addEventListener("load", () => {
             }
         });
     }
+
+    const guardarEnNube = async (productos) => {
+        if (typeof SupabaseService !== "undefined") {
+            if (typeof SupabaseService.guardarProductosMasivo === "function") {
+                return await SupabaseService.guardarProductosMasivo(productos);
+            }
+            if (typeof SupabaseService.upsertProductos === "function") {
+                return await SupabaseService.upsertProductos(productos);
+            }
+            if (typeof SupabaseService.guardarLote === "function") {
+                return await SupabaseService.guardarLote(productos);
+            }
+            if (typeof SupabaseService.importarProductos === "function") {
+                return await SupabaseService.importarProductos(productos);
+            }
+            // Fallback directo al cliente Supabase (en lotes de 100 para máxima estabilidad)
+            const cliente = SupabaseService.client || SupabaseService.supabase || window.supabaseClient;
+            if (cliente && typeof cliente.from === "function") {
+                for (let i = 0; i < productos.length; i += 100) {
+                    const lote = productos.slice(i, i + 100);
+                    const { error } = await cliente.from("productos").upsert(lote, { onConflict: "codigo" });
+                    if (error) throw new Error(error.message);
+                }
+                return;
+            }
+            // Último recurso: guardar uno por uno si solo existe guardarProducto
+            if (typeof SupabaseService.guardarProducto === "function") {
+                for (const p of productos) {
+                    await SupabaseService.guardarProducto(p);
+                }
+                return;
+            }
+        }
+        throw new Error("No se encontró conexión activa con SupabaseService.");
+    };
 
     const enlazarInputExcel = (inputId, metodoSync) => {
         const inp = document.getElementById(inputId);
@@ -36,7 +76,8 @@ window.addEventListener("load", () => {
                     return;
                 }
 
-                await SupabaseService.guardarProductosMasivo(productos);
+                if (statusText) statusText.textContent = `Guardando ${productos.length} productos en la nube...`;
+                await guardarEnNube(productos);
 
                 if (typeof App !== "undefined" && typeof App.cargarDatos === "function") {
                     await App.cargarDatos();
