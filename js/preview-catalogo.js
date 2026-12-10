@@ -1,13 +1,10 @@
-﻿// Módulo independiente de Previsualización en Vivo con iconos SVG vectoriales
-// (No modifica app.js ni pdf-generator.js)
+﻿// Módulo independiente de Previsualización en Vivo del Catálogo (v4)
+// Sin botón duplicado ni modal; solo vista previa en vivo con iconos SVG vectoriales
 (function () {
     const SVG = {
-        ojo: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
-        documento: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
-        cerrar: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+        ojo: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`
     };
 
-    // Captura pasiva de los productos recibidos desde Supabase via fetch
     window._productosPreviewCaptura = window._productosPreviewCaptura || [];
     if (!window._fetchPreviewInstalado && typeof window.fetch === "function") {
         window._fetchPreviewInstalado = true;
@@ -47,11 +44,33 @@
         return [];
     };
 
+    // Handler global en window para rotar candidatos de imagen si falla una URL
+    window._previewImgError = function (imgEl) {
+        try {
+            const lista = JSON.parse(imgEl.dataset.cands || "[]");
+            const idx = parseInt(imgEl.dataset.idx || "0", 10) + 1;
+            if (idx < lista.length) {
+                imgEl.dataset.idx = String(idx);
+                imgEl.src = lista[idx];
+            } else {
+                imgEl.style.display = "none";
+                if (imgEl.dataset.fallbackMarca === "1" && imgEl.nextElementSibling) {
+                    imgEl.nextElementSibling.style.display = "inline";
+                }
+            }
+        } catch (_) {
+            imgEl.style.display = "none";
+        }
+    };
+
     const iniciarPrevisualizacion = () => {
+        // Eliminar botón y modal anteriores si existen
+        document.getElementById("btn-preview-pdf-modal")?.remove();
+        document.getElementById("modal-visor-pdf-real")?.remove();
+
         const btnGenerar = Array.from(document.querySelectorAll("button")).find(b => /Generar Catálogo PDF/i.test(b.textContent));
         if (!btnGenerar) return;
 
-        // Buscar la tarjeta contenedora principal de CONFIGURACIÓN Y EXPORTACIÓN DE CATÁLOGO PDF
         const encabezadoConfig = Array.from(document.querySelectorAll("div, h2, h3, span")).find(el =>
             /CONFIGURACI[ÓO]N Y EXPORTACI[ÓO]N DE CAT[ÁA]LOGO PDF/i.test(el.textContent) && el.textContent.trim().length < 80
         );
@@ -59,19 +78,9 @@
             ? (encabezadoConfig.closest("div.bg-white, div.rounded-xl, div.rounded-lg, section, article") || btnGenerar.closest("div.bg-white, div.rounded-xl, div.rounded-lg, section"))
             : btnGenerar.parentElement.parentElement;
 
-        if (!tarjetaPrincipal || document.getElementById("seccion-preview-catalogo")) return;
+        if (!tarjetaPrincipal) return;
+        document.getElementById("seccion-preview-catalogo")?.remove();
 
-        // 1. Botón con icono SVG vectorizado junto a "Generar Catálogo PDF"
-        const btnPreviewModal = document.createElement("button");
-        btnPreviewModal.type = "button";
-        btnPreviewModal.id = "btn-preview-pdf-modal";
-        btnPreviewModal.innerHTML = `${SVG.ojo}<span>Previsualizar PDF</span>`;
-        btnPreviewModal.style.cssText = "background:#2C3E50; color:#ffffff; font-weight:600; padding:10px 16px; border-radius:8px; font-size:13px; cursor:pointer; border:none; margin-right:10px; display:inline-flex; align-items:center; gap:7px; transition:opacity 0.2s;";
-        btnPreviewModal.onmouseover = () => { btnPreviewModal.style.opacity = "0.9"; };
-        btnPreviewModal.onmouseout = () => { btnPreviewModal.style.opacity = "1"; };
-        btnGenerar.parentNode.insertBefore(btnPreviewModal, btnGenerar);
-
-        // 2. Sección de Previsualización en Vivo debajo de la tarjeta principal (ancho completo)
         const seccion = document.createElement("div");
         seccion.id = "seccion-preview-catalogo";
         seccion.style.cssText = "width:100%; margin-top:20px; background:#ffffff; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.06); border:1px solid #e5e7eb; overflow:hidden; font-family:Arial, sans-serif; box-sizing:border-box;";
@@ -172,23 +181,45 @@
         let mapaBucketCache = null;
         let mapaSinExtCache = null;
 
-        const resolverImgPreview = (rawVal, variants = []) => {
-            if (!rawVal || typeof SupabaseService === "undefined") return "";
-            const lista = [rawVal, ...variants].filter(Boolean);
+        const construirListaUrls = (bases, variants = []) => {
+            if (typeof SupabaseService === "undefined") return [];
+            const exts = [".jpg", ".JPG", ".jpeg", ".JPEG", ".png", ".PNG", ".webp"];
+            const nombres = [...bases, ...variants].map(v => String(v || "").trim()).filter(Boolean);
+            const urls = [];
+
             if (mapaBucketCache && mapaBucketCache.size > 0) {
-                for (const cand of lista) {
-                    const clean = String(cand).trim();
-                    const lower = clean.toLowerCase();
-                    if (mapaBucketCache.has(lower)) return SupabaseService.getImageUrl(mapaBucketCache.get(lower));
+                for (const n of nombres) {
+                    const lower = n.toLowerCase();
+                    if (mapaBucketCache.has(lower)) urls.push(SupabaseService.getImageUrl(mapaBucketCache.get(lower)));
                     const sinExt = lower.replace(/\.[^/.]+$/, "");
                     if (mapaSinExtCache && mapaSinExtCache.has(sinExt)) {
-                        return SupabaseService.getImageUrl(mapaSinExtCache.get(sinExt));
+                        urls.push(SupabaseService.getImageUrl(mapaSinExtCache.get(sinExt)));
                     }
                 }
             }
-            const primero = String(lista[0]).trim();
-            if (/\.(jpg|jpeg|png|webp)$/i.test(primero)) return SupabaseService.getImageUrl(primero);
-            return SupabaseService.getImageUrl(`${primero}.jpg`);
+
+            for (const n of nombres) {
+                if (/\.(jpg|jpeg|png|webp)$/i.test(n)) {
+                    urls.push(SupabaseService.getImageUrl(n));
+                    const sinE = n.replace(/\.[^/.]+$/, "");
+                    exts.forEach(ext => urls.push(SupabaseService.getImageUrl(`${sinE}${ext}`)));
+                } else {
+                    exts.forEach(ext => urls.push(SupabaseService.getImageUrl(`${n}${ext}`)));
+                }
+            }
+
+            return Array.from(new Set(urls));
+        };
+
+        const renderImgTag = (urls, estilo, esMarca = false, textoFallback = "") => {
+            if (!urls || urls.length === 0) {
+                return esMarca ? `<span style="font-weight:700; font-size:11px; color:#1f2937;">${textoFallback}</span>` : "";
+            }
+            const safeJson = JSON.stringify(urls).replace(/"/g, "&quot;");
+            return `
+                <img src="${urls[0]}" data-cands="${safeJson}" data-idx="0" ${esMarca ? 'data-fallback-marca="1"' : ""} style="${estilo}" onerror="window._previewImgError(this)">
+                ${esMarca ? `<span style="font-weight:700; font-size:11px; color:#1f2937; display:none;">${textoFallback}</span>` : ""}
+            `;
         };
 
         const renderizarVistaPrevia = async () => {
@@ -249,16 +280,13 @@
                     const marcaClean = String(p.marca || "").trim().replace(/\.[^/.]+$/, "");
                     const mLower = marcaClean.toLowerCase();
                     const mCap = mLower.charAt(0).toUpperCase() + mLower.slice(1);
-                    const urlMarca = resolverImgPreview(marcaClean, [mCap, marcaClean.toUpperCase(), mLower]);
-                                        const codUpper = cod.toUpperCase();
-                    const codLower = cod.toLowerCase();
-                    const urlProd = resolverImgPreview(p.imagen, [cod, codUpper, codLower]);
+                    const urlsMarca = construirListaUrls([marcaClean], [mCap, marcaClean.toUpperCase(), mLower]);
+                    const urlsProd = construirListaUrls([p.imagen, cod], [cod.toUpperCase(), cod.toLowerCase()]);
 
                     html += `<tr style="background:#ffffff;">`;
                     if (cols.marca) {
                         html += `<td style="border:1px solid #222; padding:6px; text-align:center; vertical-align:middle;">
-                            ${urlMarca ? `<img src="${urlMarca}" style="max-width:68px; max-height:36px; object-fit:contain; margin:0 auto; display:block;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">` : ""}
-                            <span style="font-weight:700; font-size:11px; color:#1f2937; ${urlMarca ? "display:none;" : ""}">${marcaClean.toUpperCase()}</span>
+                            ${renderImgTag(urlsMarca, "max-width:68px; max-height:36px; object-fit:contain; margin:0 auto; display:block;", true, marcaClean.toUpperCase())}
                         </td>`;
                     }
                     if (cols.codigo) {
@@ -271,7 +299,7 @@
                                 ${p.reposicion ? `<span style="background:#A9DFBF; color:#145A32; font-size:8px; font-weight:700; padding:1px 4px; border-radius:2px;">REPOSICIÓN</span>` : ""}
                                 ${p.por_llegar ? `<span style="background:#5D6D7E; color:white; font-size:8px; font-weight:700; padding:1px 4px; border-radius:2px;">POR LLEGAR</span>` : ""}
                             </div>
-                            ${urlProd ? `<img src="${urlProd}" style="max-width:95px; max-height:85px; object-fit:contain; margin:0 auto; display:block;" onerror="if(!this.dataset.reintento){this.dataset.reintento='1';this.src=this.src.replace(/\.jpg$/i,'.JPG');}else if(this.dataset.reintento==='1'){this.dataset.reintento='2';this.src=this.src.replace(/\.JPG$/i,'.png');}else{this.style.display='none';}">` : ""}
+                            ${renderImgTag(urlsProd, "max-width:95px; max-height:85px; object-fit:contain; margin:0 auto; display:block;", false, "")}
                         </td>`;
                     }
                     if (cols.descripcion) {
@@ -309,51 +337,6 @@
             }
         });
 
-        btnPreviewModal.addEventListener("click", async () => {
-            const productos = obtenerProductosMemoria();
-            if (!productos.length) return;
-            const { opciones, cols } = leerEstadoUI();
-            const { agrupado } = PDFGenerator.filtrarYAgrupar(productos, opciones);
-
-            const JsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
-            const originalSave = JsPDFClass.prototype.save;
-            let blobUrlGenerado = null;
-
-            JsPDFClass.prototype.save = function () {
-                const blob = this.output("blob");
-                blobUrlGenerado = URL.createObjectURL(blob);
-            };
-
-            try {
-                await PDFGenerator.exportarPDF(agrupado, opciones, cols);
-            } finally {
-                JsPDFClass.prototype.save = originalSave;
-            }
-
-            if (blobUrlGenerado) {
-                let modal = document.getElementById("modal-visor-pdf-real");
-                if (!modal) {
-                    modal = document.createElement("div");
-                    modal.id = "modal-visor-pdf-real";
-                    modal.style.cssText = "position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:10000; display:flex; flex-direction:column; padding:20px;";
-                    modal.innerHTML = `
-                        <div style="background:#1F2421; color:#ffffff; padding:10px 16px; border-radius:8px 8px 0 0; display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-weight:700; font-size:14px; display:inline-flex; align-items:center; gap:8px;">${SVG.documento}<span>Previsualización del PDF Final</span></span>
-                            <button id="cerrar-modal-pdf-real" type="button" style="background:#ef4444; color:#ffffff; border:none; border-radius:6px; padding:6px 12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">${SVG.cerrar}<span>Cerrar</span></button>
-                        </div>
-                        <iframe id="iframe-visor-pdf-real" style="flex:1; width:100%; border:none; background:#ffffff; border-radius:0 0 8px 8px;"></iframe>
-                    `;
-                    document.body.appendChild(modal);
-                    document.getElementById("cerrar-modal-pdf-real").onclick = () => {
-                        modal.style.display = "none";
-                    };
-                }
-                document.getElementById("iframe-visor-pdf-real").src = blobUrlGenerado;
-                modal.style.display = "flex";
-            }
-        });
-
-        // Si los productos ya se habían descargado antes de iniciar este script, pintar de inmediato
         if (obtenerProductosMemoria().length > 0) {
             renderizarVistaPrevia();
         }
@@ -365,4 +348,3 @@
         iniciarPrevisualizacion();
     }
 })();
-
