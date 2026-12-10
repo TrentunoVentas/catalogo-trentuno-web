@@ -120,19 +120,7 @@ const App = {
             }
         });
 
-        document.getElementById("input-excel").addEventListener("change", async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            try {
-                const res = await ExcelSync.procesarArchivoExcel(file, (msg) => this.setEstado(msg, "text-stone-200"));
-                await this.cargarDatosNube();
-                alert(`Se importaron y actualizaron ${res.total} productos correctamente.`);
-            } catch (err) {
-                alert("Error importando Excel: " + err.message);
-                this.setEstado("Error en importación de Excel", "text-[#F1C1AA]");
-            }
-            e.target.value = "";
-        });
+        
 
         document.getElementById("btn-generar-pdf").addEventListener("click", async () => {
             const almacenes = [];
@@ -398,6 +386,7 @@ const App = {
 };
 
 document.addEventListener("DOMContentLoaded", () => App.init());
+
 
 
 
