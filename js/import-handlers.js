@@ -1,6 +1,5 @@
-﻿// Manejadores independientes con barra de progreso flotante abajo a la derecha
+﻿// Manejadores independientes con detección automática de conexión Supabase y barra flotante de progreso
 window.addEventListener("load", () => {
-    // Crear widget flotante de progreso abajo a la derecha
     const crearWidgetProgreso = () => {
         let box = document.getElementById("upload-progress-toast");
         if (!box) {
@@ -45,14 +44,37 @@ window.addEventListener("load", () => {
         }, ms);
     };
 
+    // Detector inteligente del objeto cliente de Supabase dentro de window o SupabaseService
+    const obtenerClienteSupabase = () => {
+        if (typeof SupabaseService !== "undefined") {
+            if (SupabaseService.client && typeof SupabaseService.client.from === "function") return SupabaseService.client;
+            if (SupabaseService.db && typeof SupabaseService.db.from === "function") return SupabaseService.db;
+            if (SupabaseService.supabase && typeof SupabaseService.supabase.from === "function") return SupabaseService.supabase;
+            for (const key of Object.keys(SupabaseService)) {
+                const val = SupabaseService[key];
+                if (val && typeof val === "object" && typeof val.from === "function") return val;
+            }
+        }
+        for (const key of Object.keys(window)) {
+            try {
+                const val = window[key];
+                if (val && typeof val === "object" && typeof val.from === "function" && val.auth) return val;
+            } catch (e) {}
+        }
+        return null;
+    };
+
     const btnPlantilla = document.getElementById("btn-descargar-plantilla");
     if (btnPlantilla) {
         btnPlantilla.addEventListener("click", async () => {
             try {
                 let lista = (typeof App !== "undefined" && Array.isArray(App.productos)) ? App.productos : [];
-                if (lista.length === 0 && typeof SupabaseService !== "undefined" && SupabaseService.client) {
-                    const { data } = await SupabaseService.client.from("productos").select("*");
-                    lista = data || [];
+                if (lista.length === 0) {
+                    const cli = obtenerClienteSupabase();
+                    if (cli) {
+                        const { data } = await cli.from("productos").select("*");
+                        lista = data || [];
+                    }
                 }
                 ExcelSync.descargarPlantillaEstructura(lista || []);
             } catch (err) {
@@ -62,22 +84,48 @@ window.addEventListener("load", () => {
     }
 
     const guardarEnNubeConProgreso = async (productos, nombreArchivo) => {
-        const cliente = (typeof SupabaseService !== "undefined")
-            ? (SupabaseService.client || SupabaseService.supabase || window.supabaseClient)
-            : null;
-
-        if (!cliente || typeof cliente.from !== "function") {
-            throw new Error("No se encontró conexión activa con Supabase.");
-        }
-
         const total = productos.length;
         const TAM_LOTE = 50;
         let procesados = 0;
 
+        // 1. Buscar método masivo nativo en SupabaseService
+        let metodoMasivo = null;
+        if (typeof SupabaseService !== "undefined") {
+            for (const key of Object.keys(SupabaseService)) {
+                if (typeof SupabaseService[key] === "function" && /masivo|lote|upsert|importar|bulk/i.test(key)) {
+                    metodoMasivo = SupabaseService[key].bind(SupabaseService);
+                    break;
+                }
+            }
+        }
+
+        const cliente = obtenerClienteSupabase();
+
+        if (!metodoMasivo && !cliente) {
+            // Último intento: instanciar directamente con window.supabase si existen las constantes globales
+            if (window.supabase && typeof SUPABASE_URL !== "undefined" && typeof SUPABASE_ANON_KEY !== "undefined") {
+                const tempCli = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+                for (let i = 0; i < total; i += TAM_LOTE) {
+                    const lote = productos.slice(i, i + TAM_LOTE);
+                    const { error } = await tempCli.from("productos").upsert(lote, { onConflict: "codigo" });
+                    if (error) throw new Error(error.message);
+                    procesados += lote.length;
+                    const pct = Math.min(95, Math.round(15 + (procesados / total) * 80));
+                    actualizarProgreso(`Subiendo: ${nombreArchivo}`, pct, `Guardados ${procesados} de ${total} productos...`);
+                }
+                return;
+            }
+            throw new Error("No se detectó el cliente de Supabase. Revisa js/supabase-client.js.");
+        }
+
         for (let i = 0; i < total; i += TAM_LOTE) {
             const lote = productos.slice(i, i + TAM_LOTE);
-            const { error } = await cliente.from("productos").upsert(lote, { onConflict: "codigo" });
-            if (error) throw new Error(error.message);
+            if (cliente) {
+                const { error } = await cliente.from("productos").upsert(lote, { onConflict: "codigo" });
+                if (error) throw new Error(error.message);
+            } else {
+                await metodoMasivo(lote);
+            }
 
             procesados += lote.length;
             const pct = Math.min(95, Math.round(15 + (procesados / total) * 80));
@@ -97,10 +145,8 @@ window.addEventListener("load", () => {
             const file = e.target.files[0];
             if (!file) return;
 
-            const statusText = document.getElementById("status-text");
             try {
                 actualizarProgreso(`Leyendo: ${file.name}`, 10, "Analizando filas y columnas del Excel...");
-                if (statusText) statusText.textContent = `Procesando ${file.name}...`;
 
                 let listaActual = (typeof App !== "undefined" && Array.isArray(App.productos)) ? App.productos : [];
                 const { productos, resumen } = await ExcelSync[metodoSync](file, listaActual);
@@ -108,7 +154,6 @@ window.addEventListener("load", () => {
                 if (!productos || productos.length === 0) {
                     actualizarProgreso("Sin coincidencias", 100, "No hubo códigos coincidentes para actualizar.", true);
                     ocultarProgresoDespues(4500);
-                    if (statusText) statusText.textContent = "Sin cambios aplicados";
                     return;
                 }
 
@@ -120,13 +165,11 @@ window.addEventListener("load", () => {
                 }
 
                 actualizarProgreso("¡Carga completada!", 100, resumen);
-                if (statusText) statusText.textContent = `Sincronizado (${resumen})`;
                 ocultarProgresoDespues(6000);
             } catch (err) {
                 console.error("Error importando Excel:", err);
                 actualizarProgreso("Error en carga", 100, err.message, true);
                 ocultarProgresoDespues(7000);
-                if (statusText) statusText.textContent = "Error en importación";
             } finally {
                 inp.value = "";
             }
