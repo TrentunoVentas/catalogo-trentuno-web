@@ -229,6 +229,34 @@
 
                 const tdPrecio = celdasTexto.find(td => /^\$/.test(td.textContent.trim()));
                 if (tdPrecio) tdPrecio.textContent = `$${Number(p.general || 0).toFixed(2)}`;
+
+                const botonesAccion = Array.from(tr.querySelectorAll("button"));
+                const btnEdit = botonesAccion.find(b => /editar/i.test(b.textContent));
+                if (btnEdit) {
+                    btnEdit.removeAttribute("onclick");
+                    btnEdit.onclick = (ev) => {
+                        ev.stopPropagation();
+                        if (typeof App !== "undefined") {
+                            if (!Array.isArray(App.productos) || App.productos.length === 0) {
+                                App.productos = obtenerListaProductos();
+                            }
+                            App.abrirModalProducto(cod, false);
+                        }
+                    };
+                }
+                const btnDup = botonesAccion.find(b => b !== btnEdit);
+                if (btnDup) {
+                    btnDup.removeAttribute("onclick");
+                    btnDup.onclick = (ev) => {
+                        ev.stopPropagation();
+                        if (typeof App !== "undefined") {
+                            if (!Array.isArray(App.productos) || App.productos.length === 0) {
+                                App.productos = obtenerListaProductos();
+                            }
+                            App.abrirModalProducto(cod, true);
+                        }
+                    };
+                }
             } else {
                 tr = document.createElement("tr");
                 tr.style.borderBottom = "1px solid #e5e7eb";
@@ -794,4 +822,5 @@
         arrancar();
     }
 })();
+
 
