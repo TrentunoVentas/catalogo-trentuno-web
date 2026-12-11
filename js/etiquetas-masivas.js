@@ -260,7 +260,68 @@
         });
     };
 
-    const aplicarEtiquetasMasivas = async (cambios) => {
+            const actualizarContadoresYRedirigirPestana = async (cambios) => {
+            const lista = obtenerListaProductos();
+            if (lista.length > 0) {
+                const totalNuevos = lista.filter(p => p && p.nuevo).length;
+                const totalRepo = lista.filter(p => p && p.reposicion).length;
+                const totalLlegar = lista.filter(p => p && p.por_llegar).length;
+                const totalOcultos = lista.filter(p => p && p.ocultar_stock).length;
+
+                // Actualizar textos de los botones de pestañas del Gestor
+                document.querySelectorAll("button").forEach(btn => {
+                    const txt = btn.textContent.trim();
+                    if (/^Nuevos\s*\(\d+\)/i.test(txt)) btn.textContent = `Nuevos (${totalNuevos})`;
+                    else if (/^Reposici[óo]n\s*\(\d+\)/i.test(txt)) btn.textContent = `Reposición (${totalRepo})`;
+                    else if (/^Por Llegar\s*\(\d+\)/i.test(txt)) btn.textContent = `Por Llegar (${totalLlegar})`;
+                    else if (/^Ocultos\s*\(\d+\)/i.test(txt)) btn.textContent = `Ocultos (${totalOcultos})`;
+                });
+            }
+
+            // Si app.js expone su función de recarga de inventario, llamarla sin recargar toda la página
+            const fnRecarga = window.cargarProductos || window.loadProducts || window.initApp || window.renderInventario || window.actualizarGestor;
+            if (typeof fnRecarga === "function") {
+                try { await fnRecarga(); } catch (_) {}
+            }
+
+            // Determinar a qué pestaña cambiar automáticamente según la etiqueta editada
+            let patronDestino = null;
+            if (cambios.nuevo === true) patronDestino = /^Nuevos\s*\(/i;
+            else if (cambios.reposicion === true) patronDestino = /^Reposici[óo]n\s*\(/i;
+            else if (cambios.por_llegar === true) patronDestino = /^Por Llegar\s*\(/i;
+            else if (cambios.ocultar_stock === true) patronDestino = /^Ocultos\s*\(/i;
+            else if (cambios.nuevo === false || cambios.reposicion === false || cambios.por_llegar === false || cambios.ocultar_stock === false) {
+                // Si se quitó una etiqueta estando en su pestaña, volver a "Todos" o refrescar la pestaña actual
+                const tabActiva = Array.from(document.querySelectorAll("button")).find(b =>
+                    b.offsetParent !== null && /^(Nuevos|Reposici[óo]n|Por Llegar|Ocultos)\s*\(/i.test(b.textContent.trim()) &&
+                    ((b.className || "").toLowerCase().includes("active") || (b.className || "").toLowerCase().includes("ring") || getComputedStyle(b).fontWeight >= 700)
+                );
+                if (tabActiva) {
+                    tabActiva.click();
+                    return;
+                }
+            }
+
+            if (patronDestino) {
+                const btnTab = Array.from(document.querySelectorAll("button")).find(b =>
+                    b.offsetParent !== null && patronDestino.test(b.textContent.trim())
+                );
+                if (btnTab) {
+                    btnTab.click();
+                    return;
+                }
+            }
+
+            // Forzar re-filtrado del buscador del Gestor para que app.js re-renderice con los nuevos datos
+            const inputBuscar = Array.from(document.querySelectorAll("input[type='text'], input[type='search'], input:not([type])")).find(inp =>
+                /buscar código|buscar codigo/i.test(inp.placeholder || "") && inp.offsetParent !== null
+            );
+            if (inputBuscar) {
+                inputBuscar.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+        };
+
+        const aplicarEtiquetasMasivas = async (cambios) => {
         const codigos = Array.from(seleccionados);
         if (codigos.length === 0) return;
 
@@ -305,6 +366,7 @@
             resetearCheckboxesBarra();
             document.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
             refrescarTablaGestor(codigos, cambios);
+                await actualizarContadoresYRedirigirPestana(cambios);
             if (estadoEl) {
                 estadoEl.textContent = `Listo: ${codigos.length} actualizado(s).`;
                 delete estadoEl.dataset.mensajeTemporal;
@@ -620,3 +682,4 @@
         arrancar();
     }
 })();
+
