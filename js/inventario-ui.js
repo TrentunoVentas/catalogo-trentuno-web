@@ -232,6 +232,7 @@ const InventarioUI = {
         <button type="button" data-tag="reposicion" data-val="1" class="bg-[#435B34] hover:opacity-90 px-2.5 py-1.5 rounded font-bold">+ Reposición</button>
         <button type="button" data-tag="por_llegar" data-val="1" class="bg-amber-600 hover:opacity-90 px-2.5 py-1.5 rounded font-bold">+ Por Llegar</button>
         <button type="button" data-tag="ocultar_stock" data-val="1" class="bg-stone-800 border border-stone-500 hover:bg-stone-700 px-2.5 py-1.5 rounded font-bold">👁️‍🗨️ + Ocultar</button>
+        <button type="button" data-tag="ocultar_stock" data-val="1" class="bg-stone-800 border border-stone-500 hover:bg-stone-700 px-2.5 py-1.5 rounded font-bold">👁️‍🗨️ + Ocultar</button>
         <button type="button" data-tag="limpiar_tags" class="bg-stone-600 hover:bg-stone-500 px-2.5 py-1.5 rounded font-semibold">Quitar Etiquetas</button>
         <button type="button" id="bm-cancelar" class="text-stone-300 hover:text-white ml-2 font-bold">✕</button>
       `;
@@ -316,5 +317,6 @@ const InventarioUI = {
     `).join("");
   }
 };
+
 
 
