@@ -1,6 +1,9 @@
-﻿// Módulo independiente de Edición Masiva de Etiquetas (v17)
-// Sincronización directa con Supabase y renderizado inmediato en el Gestor sin necesidad de F5
+﻿// Módulo independiente de Edición Masiva de Etiquetas (v18)
+// Credenciales directas, actualización visual instantánea (optimista) y sincronización real sin F5
 (function () {
+    const SUPA_URL_DEFAULT = "https://swexkkkysjfsitkregyw.supabase.co";
+    const SUPA_KEY_DEFAULT = "sb_publishable_GwIKu20Vwze4IEZ1TqmOzA_0ZAVmLPu";
+
     const SVG = {
         etiqueta: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
         check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><polyline points="20 6 9 17 4 12"/></svg>`,
@@ -11,6 +14,7 @@
     const seleccionados = new Set();
     const checksTocados = { nuevo: false, reposicion: false, por_llegar: false, ocultar_stock: false };
     let pestanaForzadaPorMasiva = null;
+    let cargandoInventario = false;
 
     const gestorEstaAbierto = () => {
         const tablas = document.querySelectorAll("table");
@@ -18,6 +22,20 @@
             if (!t.closest("#seccion-preview-catalogo") && t.offsetParent !== null) return true;
         }
         return false;
+    };
+
+    const obtenerCredencialesSupabase = () => {
+        let url = SUPA_URL_DEFAULT;
+        let key = SUPA_KEY_DEFAULT;
+        if ((!url || !key) && typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG) {
+            url = url || SUPABASE_CONFIG.URL || SUPABASE_CONFIG.url || "";
+            key = key || SUPABASE_CONFIG.ANON_KEY || SUPABASE_CONFIG.anonKey || SUPABASE_CONFIG.key || "";
+        }
+        if ((!url || !key) && window._credencialesSupabaseCapturadas) {
+            url = url || window._credencialesSupabaseCapturadas.url || "";
+            key = key || window._credencialesSupabaseCapturadas.key || "";
+        }
+        return { url, key };
     };
 
     const obtenerListaProductos = () => {
@@ -28,22 +46,10 @@
         return [];
     };
 
-    const obtenerCredencialesSupabase = () => {
-        let url = "", key = "";
-        if (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG) {
-            url = SUPABASE_CONFIG.URL || SUPABASE_CONFIG.url || "";
-            key = SUPABASE_CONFIG.ANON_KEY || SUPABASE_CONFIG.anonKey || SUPABASE_CONFIG.key || "";
-        }
-        if ((!url || !key) && window._credencialesSupabaseCapturadas) {
-            url = url || window._credencialesSupabaseCapturadas.url || "";
-            key = key || window._credencialesSupabaseCapturadas.key || "";
-        }
-        return { url, key };
-    };
-
     const recargarProductosDesdeSupabase = async () => {
         const { url, key } = obtenerCredencialesSupabase();
-        if (!url || !key) return obtenerListaProductos();
+        if (!url || !key || cargandoInventario) return obtenerListaProductos();
+        cargandoInventario = true;
         try {
             const resp = await fetch(`${url}/rest/v1/productos?select=*&order=codigo.asc`, {
                 headers: {
@@ -62,7 +68,10 @@
                     return frescos;
                 }
             }
-        } catch (_) {}
+        } catch (_) {
+        } finally {
+            cargandoInventario = false;
+        }
         return obtenerListaProductos();
     };
 
@@ -131,12 +140,7 @@
 
     const pintarEstiloFilaSeleccionada = (tr, estaSeleccionada) => {
         if (!tr) return;
-        if (estaSeleccionada) {
-            tr.style.backgroundColor = "#dbeafe";
-            tr.style.transition = "background-color 0.12s ease";
-        } else {
-            tr.style.backgroundColor = "";
-        }
+        tr.style.backgroundColor = estaSeleccionada ? "#dbeafe" : "";
     };
 
     const encontrarCeldaEtiquetas = (tr) => {
@@ -164,14 +168,12 @@
         return `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${badges.join("")}</div>`;
     };
 
-    // Renderizar lista exacta en la tabla del Gestor usando el listado fresco
     const poblarTablaGestorDirecto = (listaItems) => {
         const tabla = Array.from(document.querySelectorAll("table")).find(t => !t.closest("#seccion-preview-catalogo") && t.offsetParent !== null);
         if (!tabla) return;
         const tbody = tabla.querySelector("tbody");
         if (!tbody) return;
 
-        // Guardar una fila plantilla antes de limpiar si existe
         if (!window._plantillaFilaGestor) {
             const primeraFila = tbody.querySelector("tr");
             if (primeraFila && primeraFila.children.length >= 6) {
@@ -260,9 +262,8 @@
 
         tbody.appendChild(frag);
 
-        // Actualizar indicador de conteo en el pie del paginador
         const infoPag = Array.from(document.querySelectorAll("span, div")).find(el =>
-            el.offsetParent !== null && /Pág\.\s*\d+\s*de\s*\d+\s*\(\d+\s*productos\)/i.test(el.textContent.trim()) && el.children.length === 0
+            el.offsetParent !== null && (/Pág\.\s*\d+\s*de\s*\d+/i.test(el.textContent.trim()) || /^Mostrando\s+\d+\s+productos$/i.test(el.textContent.trim())) && el.children.length === 0
         );
         if (infoPag) {
             infoPag.textContent = `Mostrando ${listaItems.length} productos`;
@@ -277,7 +278,6 @@
         const totalLlegar = lista.filter(p => p && p.por_llegar).length;
         const totalOcultos = lista.filter(p => p && p.ocultar_stock).length;
 
-        // 1. Pestañas del Gestor
         document.querySelectorAll("button").forEach(btn => {
             const txt = btn.textContent.trim();
             if (/^Todos\s*\(\d+\)/i.test(txt)) btn.textContent = `Todos (${totalTodos})`;
@@ -287,7 +287,6 @@
             else if (/^Ocultos\s*\(\d+\)/i.test(txt)) btn.textContent = `Ocultos (${totalOcultos})`;
         });
 
-        // 2. Tarjetas superiores de métricas del inicio (TOTAL, NUEVOS, REPOSICIÓN, POR LLEGAR)
         const actualizarTarjeta = (tituloRegex, valor) => {
             const lbl = Array.from(document.querySelectorAll("div, span, p")).find(el =>
                 tituloRegex.test(el.textContent.trim()) && el.children.length === 0
@@ -312,9 +311,26 @@
             if (p && p.codigo) mapa.set(String(p.codigo).trim().toLowerCase(), p);
         });
 
+        // También leer directamente los badges visibles de la tabla por si aún se está cargando memoria
+        const badgesPorFila = new Map();
+        document.querySelectorAll("table tbody tr").forEach(tr => {
+            if (tr.closest("#seccion-preview-catalogo")) return;
+            const cod = extraerCodigoFila(tr).toLowerCase();
+            if (!cod) return;
+            const celdaEtiq = encontrarCeldaEtiquetas(tr);
+            const txt = (celdaEtiq ? celdaEtiq.textContent : tr.textContent).toUpperCase();
+            badgesPorFila.set(cod, {
+                nuevo: txt.includes("NUEVO"),
+                reposicion: txt.includes("REPOSICIÓN") || txt.includes("REPOSICION"),
+                por_llegar: txt.includes("POR LLEGAR"),
+                ocultar_stock: txt.includes("OCULTO")
+            });
+        });
+
         let conRepo = 0, conNuevo = 0, conLlegar = 0, conOculto = 0;
         seleccionados.forEach(cod => {
-            const p = mapa.get(String(cod).trim().toLowerCase());
+            const key = String(cod).trim().toLowerCase();
+            const p = mapa.get(key) || badgesPorFila.get(key);
             if (p) {
                 if (p.reposicion) conRepo++;
                 if (p.nuevo) conNuevo++;
@@ -417,10 +433,40 @@
             estadoEl.dataset.mensajeTemporal = "1";
             estadoEl.textContent = `Guardando ${codigos.length} producto(s)...`;
         }
-        if (barra) barra.style.opacity = "0.8";
+        if (barra) barra.style.opacity = "0.85";
 
         try {
             if (!url || !key) throw new Error("Faltan credenciales de Supabase");
+
+            // 1. Actualización optimista inmediata en memoria para respuesta visual de 0ms
+            const setCod = new Set(codigos.map(c => String(c).trim().toLowerCase()));
+            const listaMem = obtenerListaProductos();
+            listaMem.forEach(p => {
+                if (p && setCod.has(String(p.codigo).trim().toLowerCase())) {
+                    Object.assign(p, cambios);
+                }
+            });
+            actualizarContadoresGlobalesYPestanas(listaMem);
+
+            let tabDestino = detectarPestanaActiva();
+            let patronBtn = /^Todos\s*\(/i;
+            if (cambios.nuevo === true) { tabDestino = "nuevo"; patronBtn = /^Nuevos\s*\(/i; }
+            else if (cambios.reposicion === true) { tabDestino = "reposicion"; patronBtn = /^Reposici[óo]n\s*\(/i; }
+            else if (cambios.por_llegar === true) { tabDestino = "por_llegar"; patronBtn = /^Por Llegar\s*\(/i; }
+            else if (cambios.ocultar_stock === true) { tabDestino = "oculto"; patronBtn = /^Ocultos\s*\(/i; }
+            else if (cambios.nuevo === false && tabDestino === "nuevo") { patronBtn = /^Nuevos\s*\(/i; }
+            else if (cambios.reposicion === false && tabDestino === "reposicion") { patronBtn = /^Reposici[óo]n\s*\(/i; }
+            else if (cambios.por_llegar === false && tabDestino === "por_llegar") { patronBtn = /^Por Llegar\s*\(/i; }
+            else if (cambios.ocultar_stock === false && tabDestino === "oculto") { patronBtn = /^Ocultos\s*\(/i; }
+
+            pestanaForzadaPorMasiva = tabDestino;
+            resaltarBotonPestanaVisual(patronBtn);
+            seleccionados.clear();
+            resetearCheckboxesBarra();
+            document.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
+            poblarTablaGestorDirecto(obtenerFiltradosGestorCompletos(tabDestino));
+
+            // 2. Guardar en Supabase en segundo plano y confirmar
             const headers = {
                 "Content-Type": "application/json",
                 "apikey": key,
@@ -446,39 +492,16 @@
                 }
             }
 
-            // 1. Traer datos frescos reales desde Supabase (sin F5)
+            // 3. Re-sincronizar desde Supabase para garantizar 100% de consistencia
             const listaFresca = await recargarProductosDesdeSupabase();
             actualizarContadoresGlobalesYPestanas(listaFresca);
-
-            seleccionados.clear();
-            resetearCheckboxesBarra();
-            document.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
-
-            // 2. Determinar pestaña destino y renderizarla al instante con los datos frescos
-            let tabDestino = detectarPestanaActiva();
-            let patronBtn = /^Todos\s*\(/i;
-
-            if (cambios.nuevo === true) { tabDestino = "nuevo"; patronBtn = /^Nuevos\s*\(/i; }
-            else if (cambios.reposicion === true) { tabDestino = "reposicion"; patronBtn = /^Reposici[óo]n\s*\(/i; }
-            else if (cambios.por_llegar === true) { tabDestino = "por_llegar"; patronBtn = /^Por Llegar\s*\(/i; }
-            else if (cambios.ocultar_stock === true) { tabDestino = "oculto"; patronBtn = /^Ocultos\s*\(/i; }
-            else if (cambios.nuevo === false && tabDestino === "nuevo") { patronBtn = /^Nuevos\s*\(/i; }
-            else if (cambios.reposicion === false && tabDestino === "reposicion") { patronBtn = /^Reposici[óo]n\s*\(/i; }
-            else if (cambios.por_llegar === false && tabDestino === "por_llegar") { patronBtn = /^Por Llegar\s*\(/i; }
-            else if (cambios.ocultar_stock === false && tabDestino === "oculto") { patronBtn = /^Ocultos\s*\(/i; }
-
-            pestanaForzadaPorMasiva = tabDestino;
-            resaltarBotonPestanaVisual(patronBtn);
-
-            // Pintar directamente los productos filtrados frescos en la tabla del Gestor
-            const itemsVista = obtenerFiltradosGestorCompletos(tabDestino);
-            poblarTablaGestorDirecto(itemsVista);
+            poblarTablaGestorDirecto(obtenerFiltradosGestorCompletos(tabDestino));
 
             if (estadoEl) {
-                estadoEl.textContent = `Listo: ${codigos.length} actualizado(s).`;
+                estadoEl.textContent = `Guardado: ${codigos.length} producto(s).`;
                 delete estadoEl.dataset.mensajeTemporal;
             }
-            setTimeout(actualizarBarraMasiva, 1100);
+            setTimeout(actualizarBarraMasiva, 900);
         } catch (err) {
             console.error("Error en edición masiva:", err);
             if (estadoEl) {
@@ -617,7 +640,10 @@
         btnTodos.textContent = "Ver todos (sin límite de 50)";
         btnTodos.style.cssText = "margin-left:10px; background:#1F2421; color:#ffffff; border:none; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer;";
 
-        btnTodos.addEventListener("click", () => {
+        btnTodos.addEventListener("click", async () => {
+            if (obtenerListaProductos().length === 0) {
+                await recargarProductosDesdeSupabase();
+            }
             const filtrados = obtenerFiltradosGestorCompletos();
             poblarTablaGestorDirecto(filtrados);
             btnTodos.textContent = `Mostrando todos (${filtrados.length})`;
@@ -632,6 +658,12 @@
         if (!gestorEstaAbierto()) {
             actualizarBarraMasiva();
             return;
+        }
+
+        if (obtenerListaProductos().length === 0 && !cargandoInventario) {
+            recargarProductosDesdeSupabase().then(() => {
+                actualizarBarraMasiva();
+            });
         }
 
         const tabla = Array.from(document.querySelectorAll("table")).find(t => !t.closest("#seccion-preview-catalogo") && t.offsetParent !== null);
@@ -705,7 +737,7 @@
     const observer = new MutationObserver(() => {
         if (!gestorEstaAbierto() && seleccionados.size === 0) return;
         clearTimeout(timerObs);
-        timerObs = setTimeout(inyectarSoloEnGestor, 150);
+        timerObs = setTimeout(inyectarSoloEnGestor, 140);
     });
 
     const arrancar = () => {
@@ -722,9 +754,9 @@
                 else if (txt.startsWith("compuesto")) pestanaForzadaPorMasiva = "compuesto";
                 else pestanaForzadaPorMasiva = "todos";
 
-                setTimeout(() => {
-                    const itemsVista = obtenerFiltradosGestorCompletos(pestanaForzadaPorMasiva);
-                    poblarTablaGestorDirecto(itemsVista);
+                setTimeout(async () => {
+                    if (obtenerListaProductos().length === 0) await recargarProductosDesdeSupabase();
+                    poblarTablaGestorDirecto(obtenerFiltradosGestorCompletos(pestanaForzadaPorMasiva));
                 }, 40);
             } else {
                 setTimeout(inyectarSoloEnGestor, 140);
