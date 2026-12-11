@@ -1,5 +1,5 @@
-﻿// Módulo independiente de Edición Masiva de Etiquetas (v15)
-// Checkboxes en barra flotante, resaltado azul claro en filas y selección/vista sin límite de 50
+﻿// Módulo independiente de Edición Masiva de Etiquetas (v17)
+// Sincronización directa con Supabase y renderizado inmediato en el Gestor sin necesidad de F5
 (function () {
     const SVG = {
         etiqueta: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
@@ -9,8 +9,8 @@
     };
 
     const seleccionados = new Set();
-    const estadoInicialChecks = { nuevo: null, reposicion: null, por_llegar: null, ocultar_stock: null };
     const checksTocados = { nuevo: false, reposicion: false, por_llegar: false, ocultar_stock: false };
+    let pestanaForzadaPorMasiva = null;
 
     const gestorEstaAbierto = () => {
         const tablas = document.querySelectorAll("table");
@@ -41,18 +41,29 @@
         return { url, key };
     };
 
-    const sincronizarProductosEnMemoria = (codigos, cambios) => {
-        const setCod = new Set(codigos.map(c => String(c).trim().toLowerCase()));
-        [window._productosPreviewCaptura, window.productosGlobal, window.allProducts, window.productos].forEach(arr => {
-            if (Array.isArray(arr)) {
-                arr.forEach(p => {
-                    if (p && setCod.has(String(p.codigo).trim().toLowerCase())) {
-                        Object.assign(p, cambios);
-                    }
-                });
+    const recargarProductosDesdeSupabase = async () => {
+        const { url, key } = obtenerCredencialesSupabase();
+        if (!url || !key) return obtenerListaProductos();
+        try {
+            const resp = await fetch(`${url}/rest/v1/productos?select=*&order=codigo.asc`, {
+                headers: {
+                    "apikey": key,
+                    "Authorization": `Bearer ${key}`
+                }
+            });
+            if (resp.ok) {
+                const frescos = await resp.json();
+                if (Array.isArray(frescos) && frescos.length > 0) {
+                    window._productosPreviewCaptura = frescos;
+                    if (Array.isArray(window.productosGlobal)) window.productosGlobal = frescos;
+                    if (Array.isArray(window.allProducts)) window.allProducts = frescos;
+                    if (Array.isArray(window.productos)) window.productos = frescos;
+                    window.dispatchEvent(new Event("trentuno:productos-listos"));
+                    return frescos;
+                }
             }
-        });
-        window.dispatchEvent(new Event("trentuno:productos-listos"));
+        } catch (_) {}
+        return obtenerListaProductos();
     };
 
     const extraerCodigoFila = (tr) => {
@@ -67,17 +78,14 @@
         return "";
     };
 
-    // Obtener todos los productos filtrados actualmente en el Gestor (sin límite de 50)
-    const obtenerFiltradosGestorCompletos = () => {
-        const todos = obtenerListaProductos();
-        if (!todos.length) return [];
-
-        const inputBuscar = Array.from(document.querySelectorAll("input[type='text'], input[type='search'], input:not([type])")).find(inp =>
+    const obtenerInputBuscadorGestor = () => {
+        return Array.from(document.querySelectorAll("input[type='text'], input[type='search'], input:not([type])")).find(inp =>
             /buscar código|buscar codigo/i.test(inp.placeholder || "") && inp.offsetParent !== null
         );
-        const q = (inputBuscar ? inputBuscar.value : "").trim().toLowerCase();
+    };
 
-        // Detectar pestaña activa (Todos, Nuevos, Reposición, Por Llegar, Ocultos, Compuestos)
+    const detectarPestanaActiva = () => {
+        if (pestanaForzadaPorMasiva) return pestanaForzadaPorMasiva;
         const tabActiva = Array.from(document.querySelectorAll("button")).find(b => {
             if (b.offsetParent === null) return false;
             const t = b.textContent.trim();
@@ -88,15 +96,30 @@
                 bg === "rgb(220, 38, 38)" || bg === "rgb(22, 163, 74)" || bg === "rgb(31, 36, 33)" ||
                 bg === "rgb(67, 91, 52)" || bg === "rgb(17, 24, 39)";
         });
-        const tabTxt = tabActiva ? tabActiva.textContent.trim().toLowerCase() : "todos";
+        const txt = tabActiva ? tabActiva.textContent.trim().toLowerCase() : "todos";
+        if (txt.startsWith("nuevo")) return "nuevo";
+        if (txt.startsWith("reposic")) return "reposicion";
+        if (txt.startsWith("por llegar")) return "por_llegar";
+        if (txt.startsWith("oculto")) return "oculto";
+        if (txt.startsWith("compuesto")) return "compuesto";
+        return "todos";
+    };
+
+    const obtenerFiltradosGestorCompletos = (tabOverride = null) => {
+        const todos = obtenerListaProductos();
+        if (!todos.length) return [];
+
+        const inputBuscar = obtenerInputBuscadorGestor();
+        const q = (inputBuscar ? inputBuscar.value : "").trim().toLowerCase();
+        const tab = tabOverride || detectarPestanaActiva();
 
         return todos.filter(p => {
             if (!p) return false;
-            if (tabTxt.startsWith("nuevo") && !p.nuevo) return false;
-            if (tabTxt.startsWith("reposic") && !p.reposicion) return false;
-            if (tabTxt.startsWith("por llegar") && !p.por_llegar) return false;
-            if (tabTxt.startsWith("oculto") && !p.ocultar_stock) return false;
-            if (tabTxt.startsWith("compuesto") && !p.es_compuesto) return false;
+            if (tab === "nuevo" && !p.nuevo) return false;
+            if (tab === "reposicion" && !p.reposicion) return false;
+            if (tab === "por_llegar" && !p.por_llegar) return false;
+            if (tab === "oculto" && !p.ocultar_stock) return false;
+            if (tab === "compuesto" && !p.es_compuesto) return false;
 
             if (q) {
                 const haystack = `${p.codigo || ""} ${p.marca || ""} ${p.categoria || ""} ${p.subcategoria || ""} ${p.descripcion || ""}`.toLowerCase();
@@ -114,6 +137,172 @@
         } else {
             tr.style.backgroundColor = "";
         }
+    };
+
+    const encontrarCeldaEtiquetas = (tr) => {
+        const celdas = Array.from(tr.children);
+        for (const td of celdas) {
+            if (td.querySelector("input, img, button")) continue;
+            const spansBadge = Array.from(td.querySelectorAll("span"));
+            if (spansBadge.some(sp => /^(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO)$/i.test(sp.textContent.trim()))) {
+                return td;
+            }
+        }
+        return celdas.find(td => {
+            if (td.querySelector("input, img, button")) return false;
+            const txt = td.textContent.trim();
+            return txt === "" || /^(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO)(\s+(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO))*$/i.test(txt);
+        });
+    };
+
+    const construirBadgesHTML = (p) => {
+        const badges = [];
+        if (p.nuevo) badges.push(`<span style="background:#ef4444;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">NUEVO</span>`);
+        if (p.reposicion) badges.push(`<span style="background:#22c55e;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">REPOSICIÓN</span>`);
+        if (p.por_llegar) badges.push(`<span style="background:#3b82f6;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">POR LLEGAR</span>`);
+        if (p.ocultar_stock) badges.push(`<span style="background:#374151;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">OCULTO</span>`);
+        return `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${badges.join("")}</div>`;
+    };
+
+    // Renderizar lista exacta en la tabla del Gestor usando el listado fresco
+    const poblarTablaGestorDirecto = (listaItems) => {
+        const tabla = Array.from(document.querySelectorAll("table")).find(t => !t.closest("#seccion-preview-catalogo") && t.offsetParent !== null);
+        if (!tabla) return;
+        const tbody = tabla.querySelector("tbody");
+        if (!tbody) return;
+
+        // Guardar una fila plantilla antes de limpiar si existe
+        if (!window._plantillaFilaGestor) {
+            const primeraFila = tbody.querySelector("tr");
+            if (primeraFila && primeraFila.children.length >= 6) {
+                window._plantillaFilaGestor = primeraFila.cloneNode(true);
+            }
+        }
+
+        tbody.innerHTML = "";
+        if (!listaItems || listaItems.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="9" style="padding:28px;text-align:center;color:#6b7280;font-size:13px;">No hay productos en esta vista.</td></tr>`;
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        listaItems.forEach(p => {
+            const cod = String(p.codigo || "").trim();
+            if (!cod) return;
+
+            let tr;
+            if (window._plantillaFilaGestor) {
+                tr = window._plantillaFilaGestor.cloneNode(true);
+                const chkOld = tr.querySelector("input.chk-masiva-prod");
+                if (chkOld) {
+                    chkOld.value = cod;
+                    chkOld.checked = seleccionados.has(cod);
+                    chkOld.onchange = () => {
+                        if (chkOld.checked) seleccionados.add(cod);
+                        else seleccionados.delete(cod);
+                        pintarEstiloFilaSeleccionada(tr, chkOld.checked);
+                        resetearCheckboxesBarra();
+                        actualizarBarraMasiva();
+                    };
+                }
+
+                const img = tr.querySelector("img");
+                if (img && typeof SupabaseService !== "undefined") {
+                    const imgName = p.imagen ? String(p.imagen).trim() : `${cod}.jpg`;
+                    img.src = SupabaseService.getImageUrl(/\.(jpg|jpeg|png|webp)$/i.test(imgName) ? imgName : `${imgName}.jpg`);
+                }
+
+                const celdas = Array.from(tr.children);
+                const celdasTexto = celdas.filter(td => !td.querySelector("input, img, button"));
+                if (celdasTexto[0]) celdasTexto[0].textContent = cod;
+                if (celdasTexto[1]) celdasTexto[1].textContent = p.marca || "";
+                if (celdasTexto[2]) celdasTexto[2].textContent = p.categoria || "";
+                if (celdasTexto[3]) celdasTexto[3].textContent = p.subcategoria || "";
+
+                const celdaEtiq = encontrarCeldaEtiquetas(tr);
+                if (celdaEtiq) celdaEtiq.innerHTML = construirBadgesHTML(p);
+
+                const tdDesc = celdasTexto.find(td => td !== celdasTexto[0] && td !== celdasTexto[1] && td !== celdasTexto[2] && td !== celdasTexto[3] && td !== celdaEtiq && !/^\$/.test(td.textContent.trim()));
+                if (tdDesc) tdDesc.textContent = String(p.descripcion || "").replace(/\s+/g, " ").trim();
+
+                const tdPrecio = celdasTexto.find(td => /^\$/.test(td.textContent.trim()));
+                if (tdPrecio) tdPrecio.textContent = `$${Number(p.general || 0).toFixed(2)}`;
+            } else {
+                tr = document.createElement("tr");
+                tr.style.borderBottom = "1px solid #e5e7eb";
+                const imgUrl = (typeof SupabaseService !== "undefined")
+                    ? SupabaseService.getImageUrl(p.imagen ? String(p.imagen).trim() : `${cod}.jpg`)
+                    : "";
+                tr.innerHTML = `
+                    <td style="text-align:center;padding:8px 4px;"><input type="checkbox" class="chk-masiva-prod" value="${cod}" ${seleccionados.has(cod) ? "checked" : ""} style="cursor:pointer;width:15px;height:15px;"></td>
+                    <td style="padding:8px;"><img src="${imgUrl}" style="width:36px;height:36px;object-fit:contain;border:1px solid #e5e7eb;border-radius:4px;" onerror="this.style.opacity='0.2'"></td>
+                    <td style="padding:8px;font-weight:700;font-size:12px;">${cod}</td>
+                    <td style="padding:8px;font-size:12px;">${p.marca || ""}</td>
+                    <td style="padding:8px;font-size:12px;">${p.categoria || ""}</td>
+                    <td style="padding:8px;font-size:12px;">${p.subcategoria || ""}</td>
+                    <td style="padding:8px;">${construirBadgesHTML(p)}</td>
+                    <td style="padding:8px;font-size:12px;max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${String(p.descripcion || "").replace(/\s+/g, " ")}</td>
+                    <td style="padding:8px;font-weight:700;font-size:12px;">$${Number(p.general || 0).toFixed(2)}</td>
+                `;
+                const chkNew = tr.querySelector("input.chk-masiva-prod");
+                chkNew.onchange = () => {
+                    if (chkNew.checked) seleccionados.add(cod);
+                    else seleccionados.delete(cod);
+                    pintarEstiloFilaSeleccionada(tr, chkNew.checked);
+                    resetearCheckboxesBarra();
+                    actualizarBarraMasiva();
+                };
+            }
+
+            pintarEstiloFilaSeleccionada(tr, seleccionados.has(cod));
+            frag.appendChild(tr);
+        });
+
+        tbody.appendChild(frag);
+
+        // Actualizar indicador de conteo en el pie del paginador
+        const infoPag = Array.from(document.querySelectorAll("span, div")).find(el =>
+            el.offsetParent !== null && /Pág\.\s*\d+\s*de\s*\d+\s*\(\d+\s*productos\)/i.test(el.textContent.trim()) && el.children.length === 0
+        );
+        if (infoPag) {
+            infoPag.textContent = `Mostrando ${listaItems.length} productos`;
+        }
+    };
+
+    const actualizarContadoresGlobalesYPestanas = (lista) => {
+        if (!Array.isArray(lista) || lista.length === 0) return;
+        const totalTodos = lista.length;
+        const totalNuevos = lista.filter(p => p && p.nuevo).length;
+        const totalRepo = lista.filter(p => p && p.reposicion).length;
+        const totalLlegar = lista.filter(p => p && p.por_llegar).length;
+        const totalOcultos = lista.filter(p => p && p.ocultar_stock).length;
+
+        // 1. Pestañas del Gestor
+        document.querySelectorAll("button").forEach(btn => {
+            const txt = btn.textContent.trim();
+            if (/^Todos\s*\(\d+\)/i.test(txt)) btn.textContent = `Todos (${totalTodos})`;
+            else if (/^Nuevos\s*\(\d+\)/i.test(txt)) btn.textContent = `Nuevos (${totalNuevos})`;
+            else if (/^Reposici[óo]n\s*\(\d+\)/i.test(txt)) btn.textContent = `Reposición (${totalRepo})`;
+            else if (/^Por Llegar\s*\(\d+\)/i.test(txt)) btn.textContent = `Por Llegar (${totalLlegar})`;
+            else if (/^Ocultos\s*\(\d+\)/i.test(txt)) btn.textContent = `Ocultos (${totalOcultos})`;
+        });
+
+        // 2. Tarjetas superiores de métricas del inicio (TOTAL, NUEVOS, REPOSICIÓN, POR LLEGAR)
+        const actualizarTarjeta = (tituloRegex, valor) => {
+            const lbl = Array.from(document.querySelectorAll("div, span, p")).find(el =>
+                tituloRegex.test(el.textContent.trim()) && el.children.length === 0
+            );
+            const card = lbl ? lbl.parentElement : null;
+            if (!card) return;
+            const numEl = Array.from(card.querySelectorAll("div, span, h2, h3, p")).find(el =>
+                el !== lbl && /^\d+$/.test(el.textContent.trim())
+            );
+            if (numEl) numEl.textContent = String(valor);
+        };
+        actualizarTarjeta(/^TOTAL$/i, totalTodos);
+        actualizarTarjeta(/^NUEVOS$/i, totalNuevos);
+        actualizarTarjeta(/^REPOSICI[ÓO]N$/i, totalRepo);
+        actualizarTarjeta(/^POR LLEGAR$/i, totalLlegar);
     };
 
     const obtenerConteosSeleccion = () => {
@@ -155,15 +344,12 @@
                 if (total > 0 && count === total) {
                     chk.checked = true;
                     chk.indeterminate = false;
-                    estadoInicialChecks[campo] = true;
                 } else if (total > 0 && count > 0) {
                     chk.checked = false;
                     chk.indeterminate = true;
-                    estadoInicialChecks[campo] = "indeterminate";
                 } else {
                     chk.checked = false;
                     chk.indeterminate = false;
-                    estadoInicialChecks[campo] = false;
                 }
             }
         });
@@ -201,127 +387,26 @@
         barra.style.display = "flex";
     };
 
-    const encontrarCeldaEtiquetas = (tr) => {
-        const celdas = Array.from(tr.children);
-        for (const td of celdas) {
-            if (td.querySelector("input, img, button")) continue;
-            const spansBadge = Array.from(td.querySelectorAll("span"));
-            if (spansBadge.some(sp => /^(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO)$/i.test(sp.textContent.trim()))) {
-                return td;
-            }
-        }
-        return celdas.find(td => {
-            if (td.querySelector("input, img, button")) return false;
-            const txt = td.textContent.trim();
-            return txt === "" || /^(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO)(\s+(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO))*$/i.test(txt);
-        });
-    };
-
-    const refrescarTablaGestor = (codigos, cambios) => {
-        const setCod = new Set(codigos.map(c => String(c).trim().toLowerCase()));
-        const listaProd = obtenerListaProductos();
-        const mapaProd = new Map();
-        listaProd.forEach(p => {
-            if (p && p.codigo) mapaProd.set(String(p.codigo).trim().toLowerCase(), p);
-        });
-
-        const filas = Array.from(document.querySelectorAll("table tbody tr")).filter(tr => !tr.closest("#seccion-preview-catalogo"));
-        filas.forEach(tr => {
-            const cod = extraerCodigoFila(tr);
-            const codLower = cod.toLowerCase();
-            if (!codLower || !setCod.has(codLower)) return;
-
-            const chk = tr.querySelector("input.chk-masiva-prod");
-            if (chk) chk.checked = false;
-            pintarEstiloFilaSeleccionada(tr, false);
-
-            const prodActual = mapaProd.get(codLower) || {};
-            const esNuevo = cambios.nuevo !== undefined ? cambios.nuevo : Boolean(prodActual.nuevo);
-            const esRepo = cambios.reposicion !== undefined ? cambios.reposicion : Boolean(prodActual.reposicion);
-            const esLlegar = cambios.por_llegar !== undefined ? cambios.por_llegar : Boolean(prodActual.por_llegar);
-            const esOculto = cambios.ocultar_stock !== undefined ? cambios.ocultar_stock : Boolean(prodActual.ocultar_stock);
-
-            const celdaEtiq = encontrarCeldaEtiquetas(tr);
-            if (celdaEtiq) {
-                const badges = [];
-                if (esNuevo) badges.push(`<span style="background:#ef4444;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">NUEVO</span>`);
-                if (esRepo) badges.push(`<span style="background:#22c55e;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">REPOSICIÓN</span>`);
-                if (esLlegar) badges.push(`<span style="background:#3b82f6;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">POR LLEGAR</span>`);
-                if (esOculto) badges.push(`<span style="background:#374151;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">OCULTO</span>`);
-                celdaEtiq.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${badges.join("")}</div>`;
-            }
-        });
-    };
-
     const resetearCheckboxesBarra = () => {
-        Object.keys(checksTocados).forEach(k => {
-            checksTocados[k] = false;
-            estadoInicialChecks[k] = null;
+        Object.keys(checksTocados).forEach(k => { checksTocados[k] = false; });
+    };
+
+    const resaltarBotonPestanaVisual = (patronBtn) => {
+        document.querySelectorAll("button").forEach(b => {
+            if (b.offsetParent === null) return;
+            const t = b.textContent.trim();
+            if (!/^(Todos|Nuevos|Reposici[óo]n|Por Llegar|Ocultos|Compuestos)\s*\(/i.test(t)) return;
+            if (patronBtn.test(t)) {
+                b.style.outline = "2px solid #435B34";
+                b.style.fontWeight = "800";
+            } else {
+                b.style.outline = "";
+                b.style.fontWeight = "";
+            }
         });
     };
 
-            const actualizarContadoresYRedirigirPestana = async (cambios) => {
-            const lista = obtenerListaProductos();
-            if (lista.length > 0) {
-                const totalNuevos = lista.filter(p => p && p.nuevo).length;
-                const totalRepo = lista.filter(p => p && p.reposicion).length;
-                const totalLlegar = lista.filter(p => p && p.por_llegar).length;
-                const totalOcultos = lista.filter(p => p && p.ocultar_stock).length;
-
-                // Actualizar textos de los botones de pestañas del Gestor
-                document.querySelectorAll("button").forEach(btn => {
-                    const txt = btn.textContent.trim();
-                    if (/^Nuevos\s*\(\d+\)/i.test(txt)) btn.textContent = `Nuevos (${totalNuevos})`;
-                    else if (/^Reposici[óo]n\s*\(\d+\)/i.test(txt)) btn.textContent = `Reposición (${totalRepo})`;
-                    else if (/^Por Llegar\s*\(\d+\)/i.test(txt)) btn.textContent = `Por Llegar (${totalLlegar})`;
-                    else if (/^Ocultos\s*\(\d+\)/i.test(txt)) btn.textContent = `Ocultos (${totalOcultos})`;
-                });
-            }
-
-            // Si app.js expone su función de recarga de inventario, llamarla sin recargar toda la página
-            const fnRecarga = window.cargarProductos || window.loadProducts || window.initApp || window.renderInventario || window.actualizarGestor;
-            if (typeof fnRecarga === "function") {
-                try { await fnRecarga(); } catch (_) {}
-            }
-
-            // Determinar a qué pestaña cambiar automáticamente según la etiqueta editada
-            let patronDestino = null;
-            if (cambios.nuevo === true) patronDestino = /^Nuevos\s*\(/i;
-            else if (cambios.reposicion === true) patronDestino = /^Reposici[óo]n\s*\(/i;
-            else if (cambios.por_llegar === true) patronDestino = /^Por Llegar\s*\(/i;
-            else if (cambios.ocultar_stock === true) patronDestino = /^Ocultos\s*\(/i;
-            else if (cambios.nuevo === false || cambios.reposicion === false || cambios.por_llegar === false || cambios.ocultar_stock === false) {
-                // Si se quitó una etiqueta estando en su pestaña, volver a "Todos" o refrescar la pestaña actual
-                const tabActiva = Array.from(document.querySelectorAll("button")).find(b =>
-                    b.offsetParent !== null && /^(Nuevos|Reposici[óo]n|Por Llegar|Ocultos)\s*\(/i.test(b.textContent.trim()) &&
-                    ((b.className || "").toLowerCase().includes("active") || (b.className || "").toLowerCase().includes("ring") || getComputedStyle(b).fontWeight >= 700)
-                );
-                if (tabActiva) {
-                    tabActiva.click();
-                    return;
-                }
-            }
-
-            if (patronDestino) {
-                const btnTab = Array.from(document.querySelectorAll("button")).find(b =>
-                    b.offsetParent !== null && patronDestino.test(b.textContent.trim())
-                );
-                if (btnTab) {
-                    btnTab.click();
-                    return;
-                }
-            }
-
-            // Forzar re-filtrado del buscador del Gestor para que app.js re-renderice con los nuevos datos
-            const inputBuscar = Array.from(document.querySelectorAll("input[type='text'], input[type='search'], input:not([type])")).find(inp =>
-                /buscar código|buscar codigo/i.test(inp.placeholder || "") && inp.offsetParent !== null
-            );
-            if (inputBuscar) {
-                inputBuscar.dispatchEvent(new Event("input", { bubbles: true }));
-            }
-        };
-
-        const aplicarEtiquetasMasivas = async (cambios) => {
+    const aplicarEtiquetasMasivas = async (cambios) => {
         const codigos = Array.from(seleccionados);
         if (codigos.length === 0) return;
 
@@ -361,12 +446,34 @@
                 }
             }
 
-            sincronizarProductosEnMemoria(codigos, cambios);
+            // 1. Traer datos frescos reales desde Supabase (sin F5)
+            const listaFresca = await recargarProductosDesdeSupabase();
+            actualizarContadoresGlobalesYPestanas(listaFresca);
+
             seleccionados.clear();
             resetearCheckboxesBarra();
             document.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
-            refrescarTablaGestor(codigos, cambios);
-                await actualizarContadoresYRedirigirPestana(cambios);
+
+            // 2. Determinar pestaña destino y renderizarla al instante con los datos frescos
+            let tabDestino = detectarPestanaActiva();
+            let patronBtn = /^Todos\s*\(/i;
+
+            if (cambios.nuevo === true) { tabDestino = "nuevo"; patronBtn = /^Nuevos\s*\(/i; }
+            else if (cambios.reposicion === true) { tabDestino = "reposicion"; patronBtn = /^Reposici[óo]n\s*\(/i; }
+            else if (cambios.por_llegar === true) { tabDestino = "por_llegar"; patronBtn = /^Por Llegar\s*\(/i; }
+            else if (cambios.ocultar_stock === true) { tabDestino = "oculto"; patronBtn = /^Ocultos\s*\(/i; }
+            else if (cambios.nuevo === false && tabDestino === "nuevo") { patronBtn = /^Nuevos\s*\(/i; }
+            else if (cambios.reposicion === false && tabDestino === "reposicion") { patronBtn = /^Reposici[óo]n\s*\(/i; }
+            else if (cambios.por_llegar === false && tabDestino === "por_llegar") { patronBtn = /^Por Llegar\s*\(/i; }
+            else if (cambios.ocultar_stock === false && tabDestino === "oculto") { patronBtn = /^Ocultos\s*\(/i; }
+
+            pestanaForzadaPorMasiva = tabDestino;
+            resaltarBotonPestanaVisual(patronBtn);
+
+            // Pintar directamente los productos filtrados frescos en la tabla del Gestor
+            const itemsVista = obtenerFiltradosGestorCompletos(tabDestino);
+            poblarTablaGestorDirecto(itemsVista);
+
             if (estadoEl) {
                 estadoEl.textContent = `Listo: ${codigos.length} actualizado(s).`;
                 delete estadoEl.dataset.mensajeTemporal;
@@ -498,8 +605,7 @@
         });
     };
 
-    // Agregar botón para quitar el límite de 50 filas en el paginador inferior del Gestor
-    const asegurarBotonSinLimite = (tabla) => {
+    const asegurarBotonSinLimite = () => {
         const btnSiguiente = Array.from(document.querySelectorAll("button")).find(b =>
             b.offsetParent !== null && /^Siguiente$/i.test(b.textContent.trim())
         );
@@ -513,72 +619,7 @@
 
         btnTodos.addEventListener("click", () => {
             const filtrados = obtenerFiltradosGestorCompletos();
-            const tbody = tabla.querySelector("tbody");
-            if (!tbody || filtrados.length === 0) return;
-
-            const filasActuales = Array.from(tbody.querySelectorAll("tr"));
-            if (filasActuales.length === 0) return;
-            const plantilla = filasActuales[0];
-
-            // Construir filas faltantes clonando el formato exacto de la tabla del gestor
-            const codigosYaEnTabla = new Set(filasActuales.map(tr => extraerCodigoFila(tr).toLowerCase()));
-            const frag = document.createDocumentFragment();
-
-            filtrados.forEach(p => {
-                const cod = String(p.codigo || "").trim();
-                if (!cod || codigosYaEnTabla.has(cod.toLowerCase())) return;
-
-                const tr = plantilla.cloneNode(true);
-                tr.dataset.filaExtraSinLimite = "1";
-                const chkOld = tr.querySelector("input.chk-masiva-prod");
-                if (chkOld) {
-                    chkOld.value = cod;
-                    chkOld.checked = seleccionados.has(cod);
-                    chkOld.onchange = () => {
-                        if (chkOld.checked) seleccionados.add(cod);
-                        else seleccionados.delete(cod);
-                        pintarEstiloFilaSeleccionada(tr, chkOld.checked);
-                        resetearCheckboxesBarra();
-                        actualizarBarraMasiva();
-                    };
-                }
-
-                const celdas = Array.from(tr.children);
-                // Ajustar foto, código, marca, categoría, subcategoría, etiquetas, descripción y precio
-                const img = tr.querySelector("img");
-                if (img && typeof SupabaseService !== "undefined") {
-                    const imgName = p.imagen ? String(p.imagen).trim() : `${cod}.jpg`;
-                    img.src = SupabaseService.getImageUrl(/\.(jpg|jpeg|png|webp)$/i.test(imgName) ? imgName : `${imgName}.jpg`);
-                }
-
-                // Localizar celdas de texto
-                const celdasTexto = celdas.filter(td => !td.querySelector("input, img, button"));
-                if (celdasTexto[0]) celdasTexto[0].textContent = cod;
-                if (celdasTexto[1]) celdasTexto[1].textContent = p.marca || "";
-                if (celdasTexto[2]) celdasTexto[2].textContent = p.categoria || "";
-                if (celdasTexto[3]) celdasTexto[3].textContent = p.subcategoria || "";
-
-                const celdaEtiq = encontrarCeldaEtiquetas(tr);
-                if (celdaEtiq) {
-                    const badges = [];
-                    if (p.nuevo) badges.push(`<span style="background:#ef4444;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">NUEVO</span>`);
-                    if (p.reposicion) badges.push(`<span style="background:#22c55e;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">REPOSICIÓN</span>`);
-                    if (p.por_llegar) badges.push(`<span style="background:#3b82f6;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">POR LLEGAR</span>`);
-                    if (p.ocultar_stock) badges.push(`<span style="background:#374151;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">OCULTO</span>`);
-                    celdaEtiq.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${badges.join("")}</div>`;
-                }
-
-                const tdDesc = celdasTexto.find(td => td !== celdasTexto[0] && td !== celdasTexto[1] && td !== celdasTexto[2] && td !== celdasTexto[3] && td !== celdaEtiq && !/^\$/.test(td.textContent.trim()));
-                if (tdDesc) tdDesc.textContent = String(p.descripcion || "").replace(/\s+/g, " ").trim();
-
-                const tdPrecio = celdasTexto.find(td => /^\$/.test(td.textContent.trim()));
-                if (tdPrecio) tdPrecio.textContent = `$${Number(p.general || 0).toFixed(2)}`;
-
-                pintarEstiloFilaSeleccionada(tr, seleccionados.has(cod));
-                frag.appendChild(tr);
-            });
-
-            tbody.appendChild(frag);
+            poblarTablaGestorDirecto(filtrados);
             btnTodos.textContent = `Mostrando todos (${filtrados.length})`;
             btnTodos.style.background = "#435B34";
         });
@@ -599,7 +640,7 @@
             return;
         }
 
-        asegurarBotonSinLimite(tabla);
+        asegurarBotonSinLimite();
 
         const theadRow = tabla.querySelector("thead tr");
         if (theadRow && !theadRow.querySelector("#chk-masiva-todos")) {
@@ -670,7 +711,22 @@
     const arrancar = () => {
         observer.observe(document.body, { childList: true, subtree: true });
         document.addEventListener("click", (e) => {
-            if (e.target && e.target.closest("button")) {
+            const btn = e.target && e.target.closest("button");
+            if (!btn) return;
+            const txt = btn.textContent.trim().toLowerCase();
+            if (/^(todos|nuevos|reposici[óo]n|por llegar|ocultos|compuestos)\s*\(/i.test(txt)) {
+                if (txt.startsWith("nuevo")) pestanaForzadaPorMasiva = "nuevo";
+                else if (txt.startsWith("reposic")) pestanaForzadaPorMasiva = "reposicion";
+                else if (txt.startsWith("por llegar")) pestanaForzadaPorMasiva = "por_llegar";
+                else if (txt.startsWith("oculto")) pestanaForzadaPorMasiva = "oculto";
+                else if (txt.startsWith("compuesto")) pestanaForzadaPorMasiva = "compuesto";
+                else pestanaForzadaPorMasiva = "todos";
+
+                setTimeout(() => {
+                    const itemsVista = obtenerFiltradosGestorCompletos(pestanaForzadaPorMasiva);
+                    poblarTablaGestorDirecto(itemsVista);
+                }, 40);
+            } else {
                 setTimeout(inyectarSoloEnGestor, 140);
             }
         });
@@ -682,4 +738,3 @@
         arrancar();
     }
 })();
-
