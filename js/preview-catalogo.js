@@ -235,14 +235,21 @@
       return;
     }
 
-    // Agrupar por Categoría | Subcategoría
+    // Ordenar primero por Categoría, luego por Subcategoría y finalmente por Código
+    const ordenados = [...visibles].sort((a, b) => {
+      const catA = String(a.categoria || "GENERAL").localeCompare(String(b.categoria || "GENERAL"), "es");
+      if (catA !== 0) return catA;
+      const subA = String(a.subcategoria || "").localeCompare(String(b.subcategoria || ""), "es");
+      if (subA !== 0) return subA;
+      return String(a.codigo || "").localeCompare(String(b.codigo || ""), "es");
+    });
+
+    // Agrupar únicamente por Categoría
     const grupos = new Map();
-    visibles.forEach(p => {
+    ordenados.forEach(p => {
       const cat = String(p.categoria || "GENERAL").toUpperCase();
-      const sub = String(p.subcategoria || "HERRAJES").toUpperCase();
-      const key = `${cat} | ${sub}`;
-      if (!grupos.has(key)) grupos.set(key, []);
-      grupos.get(key).push(p);
+      if (!grupos.has(cat)) grupos.set(cat, []);
+      grupos.get(cat).push(p);
     });
 
     const ths = [
@@ -377,3 +384,4 @@
   }
   setTimeout(iniciarVistaPrevia, 1100);
 })();
+
