@@ -1,5 +1,5 @@
-﻿// Módulo independiente de Edición Masiva de Etiquetas (v11)
-// Sincronización precisa de badges (incluido NUEVO) y selección estable en el Gestor de Inventario Total
+﻿// Módulo optimizado de Edición Masiva de Etiquetas (v14)
+// Sin sobrecarga del DOM ni interceptores duplicados
 (function () {
     const SVG = {
         etiqueta: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;flex-shrink:0;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
@@ -9,108 +9,46 @@
 
     const seleccionados = new Set();
 
-    window._productosPreviewCaptura = window._productosPreviewCaptura || [];
-    window._credencialesSupabaseCapturadas = window._credencialesSupabaseCapturadas || null;
-
-    if (!window._fetchPreviewInstalado && typeof window.fetch === "function") {
-        window._fetchPreviewInstalado = true;
-        const fetchOriginal = window.fetch.bind(window);
-        window.fetch = async (...args) => {
-            const resp = await fetchOriginal(...args);
-            try {
-                const reqUrl = typeof args[0] === "string" ? args[0] : (args[0]?.url || "");
-                if (reqUrl.includes("supabase.co")) {
-                    const mU = reqUrl.match(/https:\/\/[a-z0-9-]+\.supabase\.co/);
-                    const opts = args[1] || {};
-                    const hdrs = opts.headers || {};
-                    const apiKey = hdrs.apikey || hdrs.Apikey || (typeof hdrs.get === "function" ? hdrs.get("apikey") : "");
-                    if (mU || apiKey) {
-                        window._credencialesSupabaseCapturadas = {
-                            url: (window._credencialesSupabaseCapturadas && window._credencialesSupabaseCapturadas.url) || (mU ? mU[0] : ""),
-                            key: (window._credencialesSupabaseCapturadas && window._credencialesSupabaseCapturadas.key) || apiKey || ""
-                        };
-                    }
-                }
-                if (reqUrl.includes("/rest/v1/productos") && resp.ok) {
-                    const clon = resp.clone();
-                    clon.json().then(data => {
-                        if (Array.isArray(data) && data.length > 0 && data[0] && "codigo" in data[0]) {
-                            window._productosPreviewCaptura = data;
-                            window.dispatchEvent(new Event("trentuno:productos-listos"));
-                        }
-                    }).catch(() => {});
-                }
-            } catch (_) {}
-            return resp;
-        };
-    }
-
     const gestorEstaAbierto = () => {
-        const nodes = Array.from(document.querySelectorAll("div, h2, h3, span"));
-        return nodes.some(el => {
-            if (!/GESTOR DE INVENTARIO TOTAL/i.test(el.textContent) || el.textContent.trim().length > 50) return false;
-            const rect = el.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0;
-        });
+        const tablas = document.querySelectorAll("table");
+        for (const t of tablas) {
+            if (!t.closest("#seccion-preview-catalogo") && t.offsetParent !== null) {
+                return true;
+            }
+        }
+        return false;
     };
 
     const obtenerListaProductos = () => {
-        const candidatas = [window._productosPreviewCaptura, window.productosGlobal, window.allProducts, window.productos];
-        for (const arr of candidatas) {
-            if (Array.isArray(arr) && arr.length > 0) return arr;
+        if (Array.isArray(window._productosPreviewCaptura) && window._productosPreviewCaptura.length > 0) {
+            return window._productosPreviewCaptura;
         }
-        for (const key of Object.keys(window)) {
-            if (key === "_productosPreviewCaptura") continue;
-            try {
-                const val = window[key];
-                if (Array.isArray(val) && val.length > 10 && val[0] && typeof val[0] === "object" && "codigo" in val[0]) {
-                    window._productosPreviewCaptura = val;
-                    return val;
-                }
-            } catch (_) {}
-        }
+        if (Array.isArray(window.productosGlobal) && window.productosGlobal.length > 0) return window.productosGlobal;
+        if (Array.isArray(window.allProducts) && window.allProducts.length > 0) return window.allProducts;
+        if (Array.isArray(window.productos) && window.productos.length > 0) return window.productos;
         return [];
     };
 
     const obtenerCredencialesSupabase = () => {
         let url = "";
         let key = "";
-
         if (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG) {
             url = SUPABASE_CONFIG.URL || SUPABASE_CONFIG.url || "";
             key = SUPABASE_CONFIG.ANON_KEY || SUPABASE_CONFIG.anonKey || SUPABASE_CONFIG.key || "";
         }
-
         if ((!url || !key) && window._credencialesSupabaseCapturadas) {
             url = url || window._credencialesSupabaseCapturadas.url || "";
             key = key || window._credencialesSupabaseCapturadas.key || "";
         }
-
-        if (!url || !key) {
-            const scripts = Array.from(document.querySelectorAll("script"));
-            for (const s of scripts) {
-                const txt = s.textContent || "";
-                if (!url) {
-                    const mU = txt.match(/https:\/\/[a-z0-9-]+\.supabase\.co/);
-                    if (mU) url = mU[0];
-                }
-                if (!key) {
-                    const mK = txt.match(/sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
-                    if (mK) key = mK[0];
-                }
-            }
-        }
-
         return { url, key };
     };
 
     const sincronizarProductosEnMemoria = (codigos, cambios) => {
-        const setCod = new Set(codigos.map(c => String(c).trim()));
-        const arraysCandidatos = [window._productosPreviewCaptura, window.productosGlobal, window.allProducts, window.productos];
-        arraysCandidatos.forEach(arr => {
+        const setCod = new Set(codigos.map(c => String(c).trim().toLowerCase()));
+        [window._productosPreviewCaptura, window.productosGlobal, window.allProducts, window.productos].forEach(arr => {
             if (Array.isArray(arr)) {
                 arr.forEach(p => {
-                    if (p && setCod.has(String(p.codigo).trim())) {
+                    if (p && setCod.has(String(p.codigo).trim().toLowerCase())) {
                         Object.assign(p, cambios);
                     }
                 });
@@ -119,49 +57,46 @@
         window.dispatchEvent(new Event("trentuno:productos-listos"));
     };
 
+    const extraerCodigoFila = (tr) => {
+        const chk = tr.querySelector("input.chk-masiva-prod");
+        if (chk && chk.value) return String(chk.value).trim();
+        const celdas = Array.from(tr.children);
+        for (const td of celdas) {
+            if (td.querySelector("input, img, button")) continue;
+            const txt = td.textContent.trim();
+            if (/^[A-Z0-9][A-Z0-9._-]{1,28}$/i.test(txt)) return txt;
+        }
+        return "";
+    };
+
     const obtenerConteosSeleccion = () => {
         const lista = obtenerListaProductos();
         const mapa = new Map();
         lista.forEach(p => {
-            if (p && p.codigo) mapa.set(String(p.codigo).trim(), p);
+            if (p && p.codigo) mapa.set(String(p.codigo).trim().toLowerCase(), p);
         });
 
         let conRepo = 0, conNuevo = 0, conLlegar = 0, conOculto = 0;
         seleccionados.forEach(cod => {
-            const p = mapa.get(String(cod).trim());
+            const p = mapa.get(String(cod).trim().toLowerCase());
             if (p) {
                 if (p.reposicion) conRepo++;
                 if (p.nuevo) conNuevo++;
                 if (p.por_llegar) conLlegar++;
                 if (p.ocultar_stock) conOculto++;
-            } else {
-                const fila = Array.from(document.querySelectorAll("table tbody tr")).find(tr => {
-                    const chk = tr.querySelector("input.chk-masiva-prod");
-                    return chk && String(chk.value).trim() === String(cod).trim();
-                });
-                if (fila) {
-                    const txt = fila.textContent.toUpperCase();
-                    if (txt.includes("REPOSICIÓN") || txt.includes("REPOSICION")) conRepo++;
-                    if (txt.includes("NUEVO")) conNuevo++;
-                    if (txt.includes("POR LLEGAR")) conLlegar++;
-                    if (txt.includes("OCULTO")) conOculto++;
-                }
             }
         });
         return { total: seleccionados.size, conRepo, conNuevo, conLlegar, conOculto };
     };
 
-    const resumirEtiquetasSeleccionadas = () => {
-        const { conRepo, conNuevo, conLlegar, conOculto } = obtenerConteosSeleccion();
-        const partes = [];
-        if (conNuevo > 0) partes.push(`${conNuevo} Nuevo`);
-        if (conRepo > 0) partes.push(`${conRepo} Reposición`);
-        if (conLlegar > 0) partes.push(`${conLlegar} Por llegar`);
-        if (conOculto > 0) partes.push(`${conOculto} Oculto`);
-        return partes.length > 0 ? partes.join(" · ") : "Sin etiquetas activas";
-    };
+    const actualizarBarraMasiva = () => {
+        const barra = document.getElementById("barra-edicion-masiva");
+        if (!barra) return;
+        if (!gestorEstaAbierto() || seleccionados.size === 0) {
+            barra.style.display = "none";
+            return;
+        }
 
-    const actualizarEtiquetasEnSelectores = () => {
         const { total, conRepo, conNuevo, conLlegar, conOculto } = obtenerConteosSeleccion();
         const mapConfig = [
             { id: "masiva-sel-nuevo", base: "Nuevo: Sin cambio", count: conNuevo },
@@ -172,38 +107,19 @@
         mapConfig.forEach(({ id, base, count }) => {
             const sel = document.getElementById(id);
             const opt0 = sel && sel.options ? sel.options[0] : null;
-            if (opt0) {
-                opt0.textContent = total > 0 ? `${base} (${count}/${total})` : base;
-            }
+            if (opt0) opt0.textContent = `${base} (${count}/${total})`;
         });
-    };
 
-    const actualizarEstiloSelects = () => {
-        ["masiva-sel-nuevo", "masiva-sel-reposicion", "masiva-sel-porllegar", "masiva-sel-oculto"].forEach(id => {
-            const sel = document.getElementById(id);
-            if (!sel) return;
-            const activo = sel.value !== "";
-            sel.style.borderColor = activo ? "#86efac" : "#6b7280";
-            sel.style.background = activo ? "#1e3a29" : "#2d332f";
-        });
-    };
-
-    const actualizarBarraMasiva = () => {
-        const barra = document.getElementById("barra-edicion-masiva");
-        if (!barra) return;
-        const abierto = gestorEstaAbierto();
         const countEl = document.getElementById("masiva-count-badge");
         const estadoEl = document.getElementById("masiva-estado-txt");
-
-        if (!abierto || seleccionados.size === 0) {
-            barra.style.display = "none";
-            return;
-        }
-
-        actualizarEtiquetasEnSelectores();
-        if (countEl) countEl.textContent = `${seleccionados.size} seleccionado${seleccionados.size === 1 ? "" : "s"}`;
+        if (countEl) countEl.textContent = `${total} seleccionado${total === 1 ? "" : "s"}`;
         if (estadoEl && !estadoEl.dataset.mensajeTemporal) {
-            estadoEl.textContent = resumirEtiquetasSeleccionadas();
+            const partes = [];
+            if (conNuevo > 0) partes.push(`${conNuevo} Nuevo`);
+            if (conRepo > 0) partes.push(`${conRepo} Reposición`);
+            if (conLlegar > 0) partes.push(`${conLlegar} Por llegar`);
+            if (conOculto > 0) partes.push(`${conOculto} Oculto`);
+            estadoEl.textContent = partes.length > 0 ? partes.join(" · ") : "Sin etiquetas activas";
         }
         barra.style.display = "flex";
     };
@@ -211,51 +127,37 @@
     const encontrarCeldaEtiquetas = (tr) => {
         const celdas = Array.from(tr.children);
         for (const td of celdas) {
-            if (td.querySelector("input.chk-masiva-prod")) continue;
-            if (td.querySelector("img")) continue;
-            if (/Editar/i.test(td.textContent) || td.querySelector("button")) continue;
+            if (td.querySelector("input, img, button")) continue;
             const spansBadge = Array.from(td.querySelectorAll("span"));
             if (spansBadge.some(sp => /^(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO)$/i.test(sp.textContent.trim()))) {
                 return td;
             }
         }
         return celdas.find(td => {
-            if (td.querySelector("input.chk-masiva-prod") || td.querySelector("img") || td.querySelector("button")) return false;
+            if (td.querySelector("input, img, button")) return false;
             const txt = td.textContent.trim();
             return txt === "" || /^(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO)(\s+(NUEVO|REPOSICI[ÓO]N|POR LLEGAR|OCULTO))*$/i.test(txt);
         });
     };
 
-            const extraerCodigoFila = (tr) => {
-            const chk = tr.querySelector("input.chk-masiva-prod");
-            if (chk && chk.value) return String(chk.value).trim();
-            const celdas = Array.from(tr.children);
-            for (const td of celdas) {
-                if (td.querySelector("input, img, button")) continue;
-                const txt = td.textContent.trim();
-                if (/^[A-Z0-9][A-Z0-9._-]{1,28}$/i.test(txt)) {
-                    return txt;
-                }
-            }
-            return "";
-        };
-
-        const refrescarTablaGestor = (codigos, cambios) => {
-        const setCod = new Set(codigos.map(c => String(c).trim()));
+    const refrescarTablaGestor = (codigos, cambios) => {
+        const setCod = new Set(codigos.map(c => String(c).trim().toLowerCase()));
         const listaProd = obtenerListaProductos();
         const mapaProd = new Map();
         listaProd.forEach(p => {
-            if (p && p.codigo) mapaProd.set(String(p.codigo).trim(), p);
+            if (p && p.codigo) mapaProd.set(String(p.codigo).trim().toLowerCase(), p);
         });
 
         const filas = Array.from(document.querySelectorAll("table tbody tr")).filter(tr => !tr.closest("#seccion-preview-catalogo"));
         filas.forEach(tr => {
+            const cod = extraerCodigoFila(tr);
+            const codLower = cod.toLowerCase();
+            if (!codLower || !setCod.has(codLower)) return;
+
             const chk = tr.querySelector("input.chk-masiva-prod");
-            const cod = chk ? String(chk.value).trim() : "";
-            if (!cod || !setCod.has(cod)) return;
             if (chk) chk.checked = false;
 
-            const prodActual = mapaProd.get(cod) || {};
+            const prodActual = mapaProd.get(codLower) || {};
             const esNuevo = cambios.nuevo !== undefined ? cambios.nuevo : Boolean(prodActual.nuevo);
             const esRepo = cambios.reposicion !== undefined ? cambios.reposicion : Boolean(prodActual.reposicion);
             const esLlegar = cambios.por_llegar !== undefined ? cambios.por_llegar : Boolean(prodActual.por_llegar);
@@ -264,10 +166,10 @@
             const celdaEtiq = encontrarCeldaEtiquetas(tr);
             if (celdaEtiq) {
                 const badges = [];
-                if (esNuevo) badges.push(`<span style="background:#ef4444;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:0.3px;">NUEVO</span>`);
-                if (esRepo) badges.push(`<span style="background:#22c55e;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:0.3px;">REPOSICIÓN</span>`);
-                if (esLlegar) badges.push(`<span style="background:#3b82f6;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:0.3px;">POR LLEGAR</span>`);
-                if (esOculto) badges.push(`<span style="background:#374151;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:0.3px;">OCULTO</span>`);
+                if (esNuevo) badges.push(`<span style="background:#ef4444;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">NUEVO</span>`);
+                if (esRepo) badges.push(`<span style="background:#22c55e;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">REPOSICIÓN</span>`);
+                if (esLlegar) badges.push(`<span style="background:#3b82f6;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">POR LLEGAR</span>`);
+                if (esOculto) badges.push(`<span style="background:#374151;color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;">OCULTO</span>`);
                 celdaEtiq.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${badges.join("")}</div>`;
             }
         });
@@ -282,15 +184,12 @@
         const estadoEl = document.getElementById("masiva-estado-txt");
         if (estadoEl) {
             estadoEl.dataset.mensajeTemporal = "1";
-            estadoEl.textContent = `Guardando ${codigos.length} producto(s)...`;
+            estadoEl.textContent = `Guardando ${codigos.length}...`;
         }
         if (barra) barra.style.opacity = "0.8";
 
         try {
-            if (!url || !key) {
-                throw new Error("Faltan URL o clave de Supabase");
-            }
-
+            if (!url || !key) throw new Error("Faltan credenciales de Supabase");
             const headers = {
                 "Content-Type": "application/json",
                 "apikey": key,
@@ -298,21 +197,22 @@
                 "Prefer": "return=minimal"
             };
 
-            let guardados = 0;
-            for (let i = 0; i < codigos.length; i += 25) {
-                const loteRaw = codigos.slice(i, i + 25).map(c => `"${String(c).replace(/"/g, '\\"')}"`).join(",");
-                const endpoint = `${url}/rest/v1/productos?codigo=in.(${encodeURIComponent(loteRaw)})`;
-                const resp = await fetch(endpoint, {
+            const promesas = [];
+            for (let i = 0; i < codigos.length; i += 35) {
+                const loteRaw = codigos.slice(i, i + 35).map(c => `"${String(c).replace(/"/g, '\\"')}"`).join(",");
+                promesas.push(fetch(`${url}/rest/v1/productos?codigo=in.(${encodeURIComponent(loteRaw)})`, {
                     method: "PATCH",
                     headers,
                     body: JSON.stringify(cambios)
-                });
+                }));
+            }
 
+            const respuestas = await Promise.all(promesas);
+            for (const resp of respuestas) {
                 if (!resp.ok) {
                     const errTxt = await resp.text().catch(() => "");
                     throw new Error(`Supabase ${resp.status}: ${errTxt || resp.statusText}`);
                 }
-                guardados += codigos.slice(i, i + 25).length;
             }
 
             sincronizarProductosEnMemoria(codigos, cambios);
@@ -320,32 +220,27 @@
             document.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
             ["masiva-sel-nuevo", "masiva-sel-reposicion", "masiva-sel-porllegar", "masiva-sel-oculto"].forEach(id => {
                 const el = document.getElementById(id);
-                if (el) el.value = "";
+                if (el) {
+                    el.value = "";
+                    el.style.borderColor = "#6b7280";
+                    el.style.background = "#2d332f";
+                }
             });
-            actualizarEstiloSelects();
             refrescarTablaGestor(codigos, cambios);
             if (estadoEl) {
-                estadoEl.textContent = `Listo: ${guardados} actualizado(s).`;
+                estadoEl.textContent = `Listo: ${codigos.length} actualizado(s).`;
                 delete estadoEl.dataset.mensajeTemporal;
             }
-            setTimeout(actualizarBarraMasiva, 1600);
+            setTimeout(actualizarBarraMasiva, 1200);
         } catch (err) {
             console.error("Error en edición masiva:", err);
             if (estadoEl) {
-                estadoEl.textContent = `Error: ${err.message || "no se pudo actualizar"}`;
+                estadoEl.textContent = `Error: ${err.message}`;
                 delete estadoEl.dataset.mensajeTemporal;
             }
         } finally {
             if (barra) barra.style.opacity = "1";
         }
-    };
-
-    const limpiarControlesFueraDelGestor = () => {
-        document.querySelectorAll("#seccion-preview-catalogo .chk-masiva-prod, #seccion-preview-catalogo #chk-masiva-todos").forEach(el => {
-            const tdOrTh = el.closest("td, th");
-            if (tdOrTh) tdOrTh.remove();
-            else el.remove();
-        });
     };
 
     const asegurarBarraFlotante = () => {
@@ -392,7 +287,11 @@
         document.body.appendChild(barra);
 
         ["masiva-sel-nuevo", "masiva-sel-reposicion", "masiva-sel-porllegar", "masiva-sel-oculto"].forEach(id => {
-            document.getElementById(id)?.addEventListener("change", actualizarEstiloSelects);
+            document.getElementById(id)?.addEventListener("change", (e) => {
+                const activo = e.target.value !== "";
+                e.target.style.borderColor = activo ? "#86efac" : "#6b7280";
+                e.target.style.background = activo ? "#1e3a29" : "#2d332f";
+            });
         });
 
         document.getElementById("btn-aplicar-etiquetas-masivas").addEventListener("click", () => {
@@ -411,7 +310,7 @@
                 const st = document.getElementById("masiva-estado-txt");
                 if (st) {
                     st.dataset.mensajeTemporal = "1";
-                    st.textContent = "Elige Marcar o Quitar en alguna etiqueta (ej. Nuevo).";
+                    st.textContent = "Elige Marcar o Quitar antes de Aplicar.";
                 }
                 return;
             }
@@ -422,31 +321,25 @@
             seleccionados.clear();
             ["masiva-sel-nuevo", "masiva-sel-reposicion", "masiva-sel-porllegar", "masiva-sel-oculto"].forEach(id => {
                 const el = document.getElementById(id);
-                if (el) el.value = "";
+                if (el) {
+                    el.value = "";
+                    el.style.borderColor = "#6b7280";
+                    el.style.background = "#2d332f";
+                }
             });
-            actualizarEstiloSelects();
             document.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
             actualizarBarraMasiva();
         });
     };
 
     const inyectarSoloEnGestor = () => {
-        limpiarControlesFueraDelGestor();
         asegurarBarraFlotante();
-
         if (!gestorEstaAbierto()) {
             actualizarBarraMasiva();
             return;
         }
 
-        const encabezadoGestor = Array.from(document.querySelectorAll("div, h2, h3, span")).find(el =>
-            /GESTOR DE INVENTARIO TOTAL/i.test(el.textContent) && el.textContent.trim().length < 50
-        );
-        const contenedorGestor = encabezadoGestor
-            ? (encabezadoGestor.closest("div.fixed, div[class*='modal'], section, div.bg-white") || document.body)
-            : document.body;
-
-        const tabla = Array.from(contenedorGestor.querySelectorAll("table")).find(t => !t.closest("#seccion-preview-catalogo"));
+        const tabla = Array.from(document.querySelectorAll("table")).find(t => !t.closest("#seccion-preview-catalogo") && t.offsetParent !== null);
         if (!tabla) {
             actualizarBarraMasiva();
             return;
@@ -473,11 +366,6 @@
         const filas = Array.from(tabla.querySelectorAll("tbody tr"));
         filas.forEach(tr => {
             if (tr.querySelector("input.chk-masiva-prod")) return;
-            const celdas = Array.from(tr.children);
-            const tdCodigo = celdas.find(td => {
-                const t = td.textContent.trim();
-                return t.length > 0 && t.length < 30 && !/^\$/.test(t) && !/Editar/i.test(t) && !td.querySelector("img");
-            });
             const codigo = extraerCodigoFila(tr);
             if (!codigo) return;
 
@@ -505,13 +393,18 @@
 
     let timerObs = null;
     const observer = new MutationObserver(() => {
+        if (!gestorEstaAbierto() && seleccionados.size === 0) return;
         clearTimeout(timerObs);
-        timerObs = setTimeout(inyectarSoloEnGestor, 120);
+        timerObs = setTimeout(inyectarSoloEnGestor, 180);
     });
 
     const arrancar = () => {
         observer.observe(document.body, { childList: true, subtree: true });
-        inyectarSoloEnGestor();
+        document.addEventListener("click", (e) => {
+            if (e.target && e.target.closest("button")) {
+                setTimeout(inyectarSoloEnGestor, 150);
+            }
+        });
     };
 
     if (document.readyState === "loading") {
@@ -520,5 +413,3 @@
         arrancar();
     }
 })();
-
-

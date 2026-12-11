@@ -92,9 +92,24 @@ const PDFGenerator = {
         return centro ? `${prefijo} ${centro} (${fecha}).pdf` : `${prefijo} (${fecha}).pdf`;
     },
 
-    async obtenerInventarioBucket() {
-        const supaUrl = "";
-        const supaKey = "";
+    async obtenerInventarioBucket(forzar = false) {
+        if (!forzar && window._mapaBucketTrentuno instanceof Map && window._mapaBucketTrentuno.size > 0) {
+            return window._mapaBucketTrentuno;
+        }
+        if (!forzar) {
+            try {
+                const guardado = sessionStorage.getItem("trentuno_bucket_map_v1");
+                if (guardado) {
+                    const pares = JSON.parse(guardado);
+                    if (Array.isArray(pares) && pares.length > 0) {
+                        window._mapaBucketTrentuno = new Map(pares);
+                        return window._mapaBucketTrentuno;
+                    }
+                }
+            } catch (_) {}
+        }
+        const supaUrl = "https://swexkkkysjfsitkregyw.supabase.co";
+        const supaKey = "sb_publishable_GwIKu20Vwze4IEZ1TqmOzA_0ZAVmLPu";
         const mapa = new Map();
         if (!supaUrl || !supaKey) return mapa;
         try {
@@ -120,6 +135,10 @@ const PDFGenerator = {
                 offset += limit;
             }
         } catch (_) {}
+        if (mapa.size > 0) {
+            window._mapaBucketTrentuno = mapa;
+            try { sessionStorage.setItem("trentuno_bucket_map_v1", JSON.stringify(Array.from(mapa.entries()))); } catch (_) {}
+        }
         return mapa;
     },
 
@@ -432,3 +451,4 @@ const PDFGenerator = {
         }
     }
 };
+
