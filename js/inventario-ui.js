@@ -256,12 +256,28 @@ const InventarioUI = {
             for (let i = 0; i < codigos.length; i += 40) {
               lotes.push(codigos.slice(i, i + 40));
             }
+            const sb = (typeof SupabaseService !== "undefined" && (SupabaseService.db || SupabaseService.client)) || window.supabaseClient || window._supabase;
             for (const grupo of lotes) {
-              const { error } = await SupabaseService.client
-                .from("productos")
-                .update(patch)
-                .in("codigo", grupo);
-              if (error) throw error;
+              if (sb && typeof sb.from === "function") {
+                const { error } = await sb
+                  .from("productos")
+                  .update(patch)
+                  .in("codigo", grupo);
+                if (error) throw error;
+              } else {
+                const filtroIn = `(${grupo.map(c => `"${String(c).replace(/"/g, '\\"')}"`).join(",")})`;
+                const res = await fetch(`${SUPABASE_CONFIG.URL}/rest/v1/productos?codigo=in.${encodeURIComponent(filtroIn)}`, {
+                  method: "PATCH",
+                  headers: {
+                    "apikey": SUPABASE_CONFIG.ANON_KEY,
+                    "Authorization": `Bearer ${SUPABASE_CONFIG.ANON_KEY}`,
+                    "Content-Type": "application/json",
+                    "Prefer": "return=minimal"
+                  },
+                  body: JSON.stringify(patch)
+                });
+                if (!res.ok) throw new Error(await res.text());
+              }
             }
             this.seleccionados.clear();
             if (typeof App !== "undefined") {
@@ -299,3 +315,4 @@ const InventarioUI = {
     `).join("");
   }
 };
+
