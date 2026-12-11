@@ -178,7 +178,7 @@
         if (obtenerModalSuperiorAbierto()) return;
 
         try {
-            const resp = await origFetch(`${SUPA_URL}/rest/v1/productos?select=codigo,nuevo,reposicion,por_llegar,ocultar_stock,general,sf,fermaca,mcbo,ccs,gua`, {
+            const resp = await origFetch(`${SUPA_URL}/rest/v1/productos?select=*&order=codigo.asc`, {
                 headers: {
                     "apikey": SUPA_KEY,
                     "Authorization": `Bearer ${SUPA_KEY}`
@@ -491,3 +491,4 @@
         asegurarBotonYGuiaAtajos();
     }
 })();
+

@@ -110,9 +110,9 @@
     const reconstruirCatalogosUnificados = async () => {
         let productos = obtenerProductos();
         const [marcasDb, catsDb, subsDb, prodsDb] = await Promise.all([
-            fetchSupa("marcas?select=*&order=nombre.asc"),
-            fetchSupa("categorias?select=*&order=nombre.asc"),
-            fetchSupa("subcategorias?select=*&order=nombre.asc"),
+            fetchSupa("marcas?select=*"),
+            fetchSupa("categorias?select=*"),
+            fetchSupa("subcategorias?select=*"),
             productos.length === 0 ? fetchSupa("productos?select=*&order=codigo.asc") : Promise.resolve(null)
         ]);
 
@@ -785,3 +785,4 @@
         iniciar();
     }
 })();
+

@@ -462,20 +462,21 @@
 
     const inyectarBotonOdooReglas = () => {
         if (document.getElementById("btn-fase2-odoo-reglas")) return;
-        const btnPrecios = Array.from(document.querySelectorAll("button")).find(b =>
-            /3\.\s*Precios\s*\(Odoo\)/i.test(b.textContent.trim())
-        );
-        if (!btnPrecios) return;
+        const botones = Array.from(document.querySelectorAll("button"));
+        const btnAncla = botones.find(b => /Subir Fotos/i.test(b.textContent)) ||
+                         botones.find(b => /Precios\s*\(Odoo\)/i.test(b.textContent)) ||
+                         botones.find(b => /Gestionar Inventario/i.test(b.textContent));
+        if (!btnAncla || !btnAncla.parentNode) return;
 
         const btn = document.createElement("button");
         btn.id = "btn-fase2-odoo-reglas";
         btn.type = "button";
         btn.textContent = "⚡ Odoo & Reglas";
         btn.title = "Sincronización rápida Odoo y reglas automáticas de etiquetas";
-        btn.style.cssText = "background:#1F2421; color:#B3D2B5; border:1px solid #435B34; border-radius:8px; padding:7px 12px; font-size:12px; font-weight:700; cursor:pointer; margin-left:6px;";
+        btn.style.cssText = "background:#1F2421; color:#B3D2B5; border:1px solid #435B34; border-radius:8px; padding:7px 12px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap;";
         btn.addEventListener("click", abrirModalOdooReglas);
 
-        btnPrecios.parentNode.insertBefore(btn, btnPrecios.nextSibling);
+        btnAncla.parentNode.insertBefore(btn, btnAncla.nextSibling);
     };
 
     if (document.readyState === "loading") {
@@ -483,4 +484,7 @@
     } else {
         inyectarBotonOdooReglas();
     }
+    setTimeout(inyectarBotonOdooReglas, 400);
+    setTimeout(inyectarBotonOdooReglas, 1200);
 })();
+
