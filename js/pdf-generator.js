@@ -50,7 +50,7 @@ const PDFGenerator = {
             }
             if (soloNuevo && !p.nuevo) return false;
             if (soloReposicion && !p.reposicion) return false;
-            if (soloPorLlegar && !p.por_llegar) return false;
+            if (soloPorLlegar && !p.por_llegar && !p.nuevo && !p.reposicion) return false;
             return true;
         });
 
@@ -451,4 +451,5 @@ const PDFGenerator = {
         }
     }
 };
+
 

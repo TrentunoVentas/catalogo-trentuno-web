@@ -119,7 +119,7 @@
 
       if (!omitirStock) {
         const stock = calcularStockProducto(p, mapProductos);
-        if (stock <= 0 && !p.por_llegar) return false;
+        const tieneEtiqueta = Boolean(p.nuevo || p.reposicion || p.por_llegar); if (stock <= 0 && !tieneEtiqueta) return false;
       }
 
       if (qTexto) {
@@ -384,4 +384,5 @@
   }
   setTimeout(iniciarVistaPrevia, 1100);
 })();
+
 
