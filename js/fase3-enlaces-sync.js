@@ -55,6 +55,7 @@
 
       const data = await res.json();
       if (!res.ok || !data.ok) {
+      } else { try { indexedDB.deleteDatabase('TrentunoCatalogoCacheDB'); } catch (_) {} } if (!res.ok || !data.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
 
@@ -190,3 +191,4 @@
   setTimeout(inyectarControlesFase3, 600);
   setTimeout(inyectarControlesFase3, 1500);
 })();
+
