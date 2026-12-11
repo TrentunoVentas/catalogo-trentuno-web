@@ -461,10 +461,20 @@
 
             pestanaForzadaPorMasiva = tabDestino;
             resaltarBotonPestanaVisual(patronBtn);
+
+            const inpBusq = obtenerInputBuscadorGestor();
+            if (inpBusq && inpBusq.value.trim() !== "") {
+                inpBusq.value = "";
+            }
+
             seleccionados.clear();
             resetearCheckboxesBarra();
             document.querySelectorAll("input.chk-masiva-prod, #chk-masiva-todos").forEach(c => { c.checked = false; });
-            poblarTablaGestorDirecto(obtenerFiltradosGestorCompletos(tabDestino));
+
+            const itemsVistaInicial = obtenerFiltradosGestorCompletos(tabDestino);
+            poblarTablaGestorDirecto(itemsVistaInicial);
+            const btnSinLim = document.getElementById("btn-ver-sin-limite-gestor");
+            if (btnSinLim) btnSinLim.textContent = `Mostrando todos (${itemsVistaInicial.length})`;
 
             // 2. Guardar en Supabase en segundo plano y confirmar
             const headers = {
@@ -742,6 +752,17 @@
 
     const arrancar = () => {
         observer.observe(document.body, { childList: true, subtree: true });
+        document.addEventListener("input", (e) => {
+            const inp = e.target;
+            if (inp && /buscar código|buscar codigo/i.test(inp.placeholder || "")) {
+                setTimeout(() => {
+                    const itemsBusq = obtenerFiltradosGestorCompletos();
+                    poblarTablaGestorDirecto(itemsBusq);
+                    const btnSinLim = document.getElementById("btn-ver-sin-limite-gestor");
+                    if (btnSinLim) btnSinLim.textContent = `Mostrando todos (${itemsBusq.length})`;
+                }, 60);
+            }
+        });
         document.addEventListener("click", (e) => {
             const btn = e.target && e.target.closest("button");
             if (!btn) return;
@@ -756,7 +777,10 @@
 
                 setTimeout(async () => {
                     if (obtenerListaProductos().length === 0) await recargarProductosDesdeSupabase();
-                    poblarTablaGestorDirecto(obtenerFiltradosGestorCompletos(pestanaForzadaPorMasiva));
+                    const itemsTab = obtenerFiltradosGestorCompletos(pestanaForzadaPorMasiva);
+                    poblarTablaGestorDirecto(itemsTab);
+                    const btnSinLim = document.getElementById("btn-ver-sin-limite-gestor");
+                    if (btnSinLim) btnSinLim.textContent = `Mostrando todos (${itemsTab.length})`;
                 }, 40);
             } else {
                 setTimeout(inyectarSoloEnGestor, 140);
@@ -770,3 +794,4 @@
         arrancar();
     }
 })();
+
