@@ -1,7 +1,7 @@
 ﻿// Gestor de Inventario Nativo Unificado: Rápido, Fluido y con Fallback Automático de Imágenes
 const InventarioUI = {
   paginaActual: 1,
-  itemsPorPagina: 60,
+  itemsPorPagina: 10000,
   filtroChip: "Todos",
   imagenBlobPendiente: null,
   imagenNombrePendiente: null,
@@ -133,7 +133,7 @@ const InventarioUI = {
 
     const infoPag = document.getElementById("inv-paginacion-info");
     if (infoPag) {
-      infoPag.textContent = `Pág. ${this.paginaActual} de ${totalPaginas} (${totalItems} productos)`;
+      infoPag.textContent = `Mostrando todos (${totalItems} productos)`;
     }
 
     if (visibles.length === 0) {
@@ -231,6 +231,7 @@ const InventarioUI = {
         <button type="button" data-tag="nuevo" data-val="1" class="bg-[#BC5E58] hover:opacity-90 px-2.5 py-1.5 rounded font-bold">+ Nuevo</button>
         <button type="button" data-tag="reposicion" data-val="1" class="bg-[#435B34] hover:opacity-90 px-2.5 py-1.5 rounded font-bold">+ Reposición</button>
         <button type="button" data-tag="por_llegar" data-val="1" class="bg-amber-600 hover:opacity-90 px-2.5 py-1.5 rounded font-bold">+ Por Llegar</button>
+        <button type="button" data-tag="ocultar_stock" data-val="1" class="bg-stone-800 border border-stone-500 hover:bg-stone-700 px-2.5 py-1.5 rounded font-bold">👁️‍🗨️ + Ocultar</button>
         <button type="button" data-tag="limpiar_tags" class="bg-stone-600 hover:bg-stone-500 px-2.5 py-1.5 rounded font-semibold">Quitar Etiquetas</button>
         <button type="button" id="bm-cancelar" class="text-stone-300 hover:text-white ml-2 font-bold">✕</button>
       `;
@@ -247,7 +248,7 @@ const InventarioUI = {
           if (!codigos.length) return;
           const tag = b.dataset.tag;
           const patch = tag === "limpiar_tags"
-            ? { nuevo: false, reposicion: false, por_llegar: false }
+            ? { nuevo: false, reposicion: false, por_llegar: false, ocultar_stock: false }
             : { [tag]: true };
 
           b.disabled = true;
@@ -315,4 +316,5 @@ const InventarioUI = {
     `).join("");
   }
 };
+
 
