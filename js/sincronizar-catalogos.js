@@ -550,15 +550,31 @@
         await reconstruirCatalogosUnificados();
     };
 
-    const mejorarModalMarcas = () => {
-        const titulo = Array.from(document.querySelectorAll("h1, h2, h3, div, span")).find(el =>
-            el.offsetParent !== null && /^(Nueva Marca|Gestionar Marcas)$/i.test(el.textContent.trim()) && el.children.length === 0
-        );
+    const asegurarProductosEnMemoria = async () => {
+        if (obtenerProductos().length > 0) return;
+        const frescos = await fetchSupa("productos?select=*&order=codigo.asc");
+        if (Array.isArray(frescos) && frescos.length > 0) {
+            window._productosPreviewCaptura = frescos;
+            await reconstruirCatalogosUnificados();
+        }
+    };
+
+    const mejorarModalMarcas = async () => {
+        const titulo = Array.from(document.querySelectorAll("h1, h2, h3, div, span")).find(el => {
+            if (el.offsetParent === null || el.children.length > 0) return false;
+            const txt = el.textContent.trim();
+            if (/Producto|Categor[íi]a|Inventario|Cat[áa]logo/i.test(txt)) return false;
+            return /^(Nueva|Agregar|Registrar|Crear|Gestionar)\s+Marcas?(\s+y\s+Logos)?$/i.test(txt);
+        });
         if (!titulo) return;
 
         titulo.textContent = "Gestionar Marcas y Logos";
         const modal = titulo.closest("div.bg-white, div.rounded-xl, div.rounded-lg, [role='dialog']") || titulo.parentElement.parentElement;
         if (!modal) return;
+
+        if (cacheCatalogos.marcas.length === 0) {
+            await asegurarProductosEnMemoria();
+        }
         modal.style.maxWidth = "680px";
         modal.style.width = "95vw";
 
@@ -735,9 +751,24 @@
             } else if (/Categor[íi]as/i.test(txt)) {
                 setTimeout(mejorarModalCategorias, 60);
                 setTimeout(mejorarModalCategorias, 200);
-            } else if (/Marca/i.test(txt)) {
-                setTimeout(mejorarModalMarcas, 60);
-                setTimeout(mejorarModalMarcas, 200);
+            } else if (/Marca/i.test(txt) && !btn.closest("#panel-marcas-existentes")) {
+                const forzarAperturaMarcas = async () => {
+                    await mejorarModalMarcas();
+                    if (!document.getElementById("panel-marcas-existentes")) {
+                        const modalesVisibles = Array.from(document.querySelectorAll("div.bg-white, div.rounded-xl, div.rounded-lg, [role='dialog']")).filter(m =>
+                            m.offsetParent !== null && m.querySelector("input") && !m.querySelector("table") &&
+                            !/Producto|Categor[íi]a/i.test(m.textContent)
+                        );
+                        const modalMarca = modalesVisibles[modalesVisibles.length - 1];
+                        if (modalMarca) {
+                            const h = modalMarca.querySelector("h1, h2, h3, strong");
+                            if (h) h.textContent = "Gestionar Marcas y Logos";
+                            await mejorarModalMarcas();
+                        }
+                    }
+                };
+                setTimeout(forzarAperturaMarcas, 60);
+                setTimeout(forzarAperturaMarcas, 220);
             } else if (/Guardar|Crear|Agregar|\+/i.test(txt)) {
                 setTimeout(reconstruirCatalogosUnificados, 500);
             }
@@ -757,3 +788,4 @@
         iniciar();
     }
 })();
+
