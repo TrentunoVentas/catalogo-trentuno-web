@@ -18,6 +18,10 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style id="admin-clean-boot">
+  header button, header label { display: none !important; }
+  header #estado-nube, header [id*="estado"], header .rounded-full { display: inline-flex !important; }
+</style>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -111,8 +115,7 @@
             <div class="xl:col-span-7 bg-white rounded-xl border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
                 <div class="flex flex-wrap items-center gap-2.5">
                     <button onclick="document.getElementById('modal-marca').classList.remove('hidden')" class="inline-flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 text-[#3D3935] border border-stone-300 text-xs font-semibold px-3.5 py-2.5 rounded-lg transition">
-                        <i data-lucide="tag" class="w-3.5 h-3.5 text-[#3D441E]"></i> Nueva Marca
-                    </button>
+                        <i data-lucide="tag" class="w-3.5 h-3.5 text-[#3D441E]"></i>Marcas</button>
                     <button onclick="document.getElementById('modal-categoria').classList.remove('hidden')" class="inline-flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 text-[#3D3935] border border-stone-300 text-xs font-semibold px-3.5 py-2.5 rounded-lg transition">
                         <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-[#3D441E]"></i> Categorías
                     </button>
@@ -464,6 +467,7 @@
     <script src="js/admin-pro-suite.js?v=3"></script>
 </body>
 </html>
+
 
 
 
