@@ -476,7 +476,7 @@ const PDFGenerator = {
     const sub = Array.from(document.querySelectorAll("div, p, span")).find(el =>
       el.children.length === 0 &&
       el.offsetParent !== null &&
-      /Cargando fotos del catálogo|Renderizando catálogo|Generando páginas/i.test(el.textContent || "")
+      /Cargando fotos del catálogo|Generando páginas|Ensamblando PDF/i.test(el.textContent || "")
     );
     if (!sub || !sub.parentElement) {
       ultimoTexto = "";
@@ -487,7 +487,7 @@ const PDFGenerator = {
     if (!wrap) {
       wrap = document.createElement("div");
       wrap.id = "pdf-progress-wrap";
-      wrap.className = "w-72 sm:w-80 mx-auto mt-3";
+      wrap.className = "w-72 sm:w-80 mx-auto mt-3 pt-2 border-t border-white/10";
       wrap.innerHTML = `
         <div class="flex justify-between text-[11px] font-bold text-[#B3D2B5] mb-1">
           <span id="pdf-progress-etiqueta">Preparando fotos...</span>
@@ -524,3 +524,4 @@ const PDFGenerator = {
     }
   }, 200);
 })();
+
