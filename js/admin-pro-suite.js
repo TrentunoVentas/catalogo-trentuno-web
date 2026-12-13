@@ -86,33 +86,57 @@ window.AdminProSuite = {
   },
 
   // Cuadro dinámico de Inventario Total y desglose por Almacén (Mcbo / Ccs / Gua)
-  renderizarCuadroInventarioAlmacenes() {
+    renderizarCuadroInventarioAlmacenes() {
     const kpiGrid = document.querySelector("main section .grid") || document.querySelector("main section");
     if (!kpiGrid) return;
 
     let card = document.getElementById("card-inventario-almacenes");
+    const cardPorLlegar = Array.from(document.querySelectorAll("main div")).find(d =>
+      d.children.length <= 3 && /\bPOR LLEGAR\b/i.test(d.textContent || "") && !/REPOSICI/i.test(d.textContent || "")
+    );
+    const grid4Kpis = cardPorLlegar?.parentElement;
+    const contenedorPadreSuperior = grid4Kpis?.parentElement;
+
     if (!card) {
       card = document.createElement("div");
       card.id = "card-inventario-almacenes";
-      card.className = "bg-white rounded-xl border border-stone-200 shadow-2xs px-4 py-3 flex flex-col justify-between min-w-[260px]";
-
-      // Ubicar específicamente el sub-grid de las 4 tarjetas KPI (sin tocar el contenedor de botones derecho)
-      const cardPorLlegar = Array.from(document.querySelectorAll("main div")).find(d =>
-        d.children.length <= 3 && /\bPOR LLEGAR\b/i.test(d.textContent || "") && !/REPOSICI/i.test(d.textContent || "")
-      );
-      const grid4Kpis = cardPorLlegar?.parentElement;
-      const contenedorPadreSuperior = grid4Kpis?.parentElement;
+      card.className = "bg-white rounded-xl border border-stone-200 shadow-2xs p-4 flex flex-col justify-between lg:col-span-4";
 
       if (grid4Kpis && contenedorPadreSuperior) {
-        // Convertir el contenedor superior en columna vertical: arriba las 5 tarjetas KPI y abajo la barra de acciones completa
         contenedorPadreSuperior.className = "flex flex-col gap-3";
-        grid4Kpis.className = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 w-full";
+        // Grid de 12 columnas: 2 cols para cada KPI simple (8 cols) + 4 cols para el resumen de almacenes
+        grid4Kpis.className = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 w-full items-stretch";
+
+        const subtitulosKpi = [
+          "SKUs activos en base",
+          "Etiquetados como nuevo",
+          "Reingreso reciente",
+          "En tránsito / pedido"
+        ];
+
+        Array.from(grid4Kpis.children).forEach((kpiEl, idx) => {
+          kpiEl.classList.add("lg:col-span-2", "flex", "flex-col", "justify-between", "p-4", "transition", "hover:border-stone-300");
+          if (!kpiEl.querySelector(".kpi-sub-desc") && subtitulosKpi[idx]) {
+            const sub = document.createElement("span");
+            sub.className = "kpi-sub-desc text-[11px] text-stone-400 mt-1 block";
+            sub.textContent = subtitulosKpi[idx];
+            kpiEl.appendChild(sub);
+          }
+        });
+
         grid4Kpis.appendChild(card);
 
-        // Asegurar que la barra de acciones derecha ocupe todo el ancho limpio debajo de los KPIs
+        // Organizar la barra de acciones inferior en 3 grupos lógicos limpios y sin "Copiar Enlace"
         const barraAcciones = Array.from(contenedorPadreSuperior.children).find(el => el !== grid4Kpis);
         if (barraAcciones) {
-          barraAcciones.classList.add("w-full", "justify-between");
+          barraAcciones.className = "bg-white rounded-xl border border-stone-200 shadow-2xs px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 w-full";
+          barraAcciones.querySelectorAll("button, a").forEach(btn => {
+            const t = (btn.textContent || "").trim();
+            if (/Copiar Enlace/i.test(t)) btn.style.display = "none";
+            if (/Sync Odoo Vivo/i.test(t)) {
+              btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg><span>Sync Odoo Vivo</span>`;
+            }
+          });
         }
       } else {
         kpiGrid.appendChild(card);
@@ -139,31 +163,32 @@ window.AdminProSuite = {
     const fmt = (n) => Math.round(n).toLocaleString("es-VE");
 
     card.innerHTML = `
-      <div class="flex items-center justify-between gap-2 mb-1">
+      <div class="flex items-center justify-between gap-2">
         <span class="text-[11px] font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
           ${this.SVG.warehouse}
-          <span>INVENTARIO FILTRADO</span>
+          <span>EXISTENCIAS EN ALMACÉN</span>
         </span>
-        <span class="text-[11px] font-semibold bg-stone-100 text-stone-700 px-2 py-0.5 rounded-full" title="Artículos con existencia / Total filtrados">
+        <span class="text-[11px] font-semibold bg-[#3D441E]/10 text-[#3D441E] px-2.5 py-0.5 rounded-full">
           ${conStock} / ${filtrados.length} SKUs
         </span>
       </div>
 
-      <div class="text-2xl font-extrabold text-[#2C2825] tracking-tight my-0.5">
-        ${fmt(totalUnidades)} <span class="text-xs font-semibold text-stone-400">unds.</span>
+      <div class="flex items-baseline gap-2 my-1.5">
+        <span class="text-2xl font-extrabold text-[#2C2825] tracking-tight">${fmt(totalUnidades)}</span>
+        <span class="text-xs font-medium text-stone-400">unidades disponibles</span>
       </div>
 
-      <div class="grid grid-cols-3 gap-1.5 pt-2 mt-1 border-t border-stone-100 text-[11px]">
-        <div class="bg-stone-50 rounded px-2 py-1">
-          <span class="block text-[10px] text-stone-400 font-semibold">MCBO</span>
+      <div class="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100 text-xs">
+        <div class="bg-stone-50/90 border border-stone-100 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+          <span class="text-[10px] text-stone-400 font-bold tracking-wide">MCBO</span>
           <span class="font-bold text-stone-800">${fmt(sumMcbo)}</span>
         </div>
-        <div class="bg-stone-50 rounded px-2 py-1">
-          <span class="block text-[10px] text-stone-400 font-semibold">CCS</span>
+        <div class="bg-stone-50/90 border border-stone-100 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+          <span class="text-[10px] text-stone-400 font-bold tracking-wide">CCS</span>
           <span class="font-bold text-stone-800">${fmt(sumCcs)}</span>
         </div>
-        <div class="bg-stone-50 rounded px-2 py-1">
-          <span class="block text-[10px] text-stone-400 font-semibold">GUA</span>
+        <div class="bg-stone-50/90 border border-stone-100 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+          <span class="text-[10px] text-stone-400 font-bold tracking-wide">GUA</span>
           <span class="font-bold text-stone-800">${fmt(sumGua)}</span>
         </div>
       </div>
@@ -438,4 +463,5 @@ if (document.readyState === "loading") {
 } else {
   window.AdminProSuite.iniciar();
 }
+
 
