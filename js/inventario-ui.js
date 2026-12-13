@@ -149,10 +149,10 @@ const InventarioUI = {
       const fbJson = JSON.stringify(candidatos).replace(/"/g, "&quot;");
 
       const badges = [];
-      if (p.nuevo) badges.push(`<span class="bg-[#BC5E58] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">NUEVO</span>`);
-      if (p.reposicion) badges.push(`<span class="bg-[#3D441E] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">REPOSICIÓN</span>`);
-      if (p.por_llegar) badges.push(`<span class="bg-amber-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">POR LLEGAR</span>`);
-      if (p.ocultar_stock) badges.push(`<span class="bg-stone-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">OCULTO</span>`);
+      if (p.nuevo) badges.push(`<button type="button" data-inline-tag="nuevo" data-codigo="${p.codigo}" data-val="1" title="Clic para quitar Nuevo" class="bg-[#BC5E58] text-white text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer hover:opacity-80">NUEVO</button>`);
+      if (p.reposicion) badges.push(`<button type="button" data-inline-tag="reposicion" data-codigo="${p.codigo}" data-val="1" title="Clic para quitar Reposición" class="bg-[#3D441E] text-white text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer hover:opacity-80">REPOSICIÓN</button>`);
+      if (p.por_llegar) badges.push(`<button type="button" data-inline-tag="por_llegar" data-codigo="${p.codigo}" data-val="1" title="Clic para quitar Por Llegar" class="bg-amber-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer hover:opacity-80">POR LLEGAR</button>`);
+      if (p.ocultar_stock) badges.push(`<button type="button" data-inline-tag="ocultar_stock" data-codigo="${p.codigo}" data-val="1" title="Clic para mostrar producto" class="bg-stone-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer hover:opacity-80">OCULTO</button>`);
 
       const stockTotal = Number(p.almacen_mcbo || 0) + Number(p.almacen_ccs || 0) + Number(p.almacen_gua || 0);
 
@@ -317,6 +317,7 @@ const InventarioUI = {
     `).join("");
   }
 };
+
 
 
 
