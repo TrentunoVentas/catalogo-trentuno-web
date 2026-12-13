@@ -1,21 +1,17 @@
-﻿// Módulo Administrativo de Excel Maestro (Exportar Base / Modelo + Importar solo modificaciones)
+﻿// Módulo Administrativo de Excel Maestro (Minimalista + SVG Vectorial)
 window.ExcelMaestroAdmin = {
   COLUMNAS_MODELO: [
-    "codigo",
-    "marca",
-    "categoria",
-    "subcategoria",
-    "descripcion",
-    "cantidad",
-    "cantidad_minima",
-    "nuevo",
-    "reposicion",
-    "por_llegar",
-    "ocultar_stock",
-    "es_compuesto",
-    "receta",
-    "imagen"
+    "codigo", "marca", "categoria", "subcategoria", "descripcion",
+    "cantidad", "cantidad_minima", "nuevo", "reposicion", "por_llegar",
+    "ocultar_stock", "es_compuesto", "receta", "imagen"
   ],
+
+  SVG: {
+    download: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+    file: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
+    upload: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+    image: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`
+  },
 
   asegurarSheetJS() {
     if (typeof XLSX !== "undefined") return Promise.resolve(true);
@@ -40,7 +36,7 @@ window.ExcelMaestroAdmin = {
 
   async exportarBaseCompleta() {
     const ok = await this.asegurarSheetJS();
-    if (!ok) return alert("No se pudo cargar la librería Excel. Revisa tu conexión.");
+    if (!ok) return alert("No se pudo cargar la librería Excel.");
 
     const productos = (typeof App !== "undefined" && Array.isArray(App.productos)) ? App.productos : [];
     if (!productos.length) return alert("No hay productos cargados para exportar.");
@@ -53,7 +49,7 @@ window.ExcelMaestroAdmin = {
 
     const filas = ordenados.map(p => ({
       codigo: this.normalizarTexto(p.codigo),
-      marca: this.normalizarTexto(p.marca).replace(/\.[^/.]+$/, ""),
+      marca: this.normalizarTexto(p.marca),
       categoria: this.normalizarTexto(p.categoria),
       subcategoria: this.normalizarTexto(p.subcategoria),
       descripcion: this.normalizarTexto(p.descripcion),
@@ -77,9 +73,7 @@ window.ExcelMaestroAdmin = {
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Base_Catalogo");
-
-    const fecha = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `TRENTUNO_Base_Catalogo_${fecha}.xlsx`);
+    XLSX.writeFile(wb, `TRENTUNO_Base_Catalogo_${new Date().toISOString().slice(0, 10)}.xlsx`);
   },
 
   async exportarPlantillaModelo() {
@@ -125,10 +119,7 @@ window.ExcelMaestroAdmin = {
       const wb = XLSX.read(buffer, { type: "array" });
       const hoja = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(hoja, { defval: "" });
-
-      if (!rows.length) {
-        return alert("El archivo Excel está vacío.");
-      }
+      if (!rows.length) return alert("El archivo Excel está vacío.");
 
       const productosActuales = (typeof App !== "undefined" && Array.isArray(App.productos)) ? App.productos : [];
       const mapaExistentes = new Map();
@@ -144,60 +135,32 @@ window.ExcelMaestroAdmin = {
         const codRaw = this.normalizarTexto(row.codigo || row.CODIGO || row.Código);
         if (!codRaw || codRaw.toUpperCase() === "EJEMPLO-01") continue;
 
-        const codKey = codRaw.toUpperCase();
-        const existente = mapaExistentes.get(codKey);
-
+        const existente = mapaExistentes.get(codRaw.toUpperCase());
         const datosExcel = {};
-        if ("marca" in row || "MARCA" in row) {
-          const v = this.normalizarTexto(row.marca ?? row.MARCA);
-          if (v !== "") datosExcel.marca = v;
+
+        const camposTexto = ["marca", "categoria", "subcategoria", "descripcion"];
+        for (const c of camposTexto) {
+          const val = row[c] ?? row[c.toUpperCase()];
+          if (val !== undefined && this.normalizarTexto(val) !== "") datosExcel[c] = this.normalizarTexto(val);
         }
-        if ("categoria" in row || "CATEGORIA" in row) {
-          const v = this.normalizarTexto(row.categoria ?? row.CATEGORIA);
-          if (v !== "") datosExcel.categoria = v;
+        if ((row.cantidad ?? row.CANTIDAD) !== undefined && String(row.cantidad ?? row.CANTIDAD).trim() !== "") {
+          const n = Number(row.cantidad ?? row.CANTIDAD);
+          if (!isNaN(n)) datosExcel.cantidad = n;
         }
-        if ("subcategoria" in row || "SUBCATEGORIA" in row) {
-          const v = this.normalizarTexto(row.subcategoria ?? row.SUBCATEGORIA);
-          if (v !== "") datosExcel.subcategoria = v;
+        if ((row.cantidad_minima ?? row.CANTIDAD_MINIMA) !== undefined && String(row.cantidad_minima ?? row.CANTIDAD_MINIMA).trim() !== "") {
+          const n = Number(row.cantidad_minima ?? row.CANTIDAD_MINIMA);
+          if (!isNaN(n)) datosExcel.cantidad_minima = n;
         }
-        if ("descripcion" in row || "DESCRIPCION" in row) {
-          const v = this.normalizarTexto(row.descripcion ?? row.DESCRIPCION);
-          if (v !== "") datosExcel.descripcion = v;
+        for (const b of ["nuevo", "reposicion", "por_llegar", "ocultar_stock", "es_compuesto"]) {
+          const val = row[b] ?? row[b.toUpperCase()];
+          if (val !== undefined && String(val).trim() !== "") datosExcel[b] = this.normalizarBool(val);
         }
-        if ("cantidad" in row || "CANTIDAD" in row) {
-          const v = row.cantidad ?? row.CANTIDAD;
-          if (v !== "" && !isNaN(Number(v))) datosExcel.cantidad = Number(v);
-        }
-        if ("cantidad_minima" in row || "CANTIDAD_MINIMA" in row) {
-          const v = row.cantidad_minima ?? row.CANTIDAD_MINIMA;
-          if (v !== "" && !isNaN(Number(v))) datosExcel.cantidad_minima = Number(v);
-        }
-        if ("nuevo" in row || "NUEVO" in row) {
-          const v = String(row.nuevo ?? row.NUEVO).trim();
-          if (v !== "") datosExcel.nuevo = this.normalizarBool(v);
-        }
-        if ("reposicion" in row || "REPOSICION" in row) {
-          const v = String(row.reposicion ?? row.REPOSICION).trim();
-          if (v !== "") datosExcel.reposicion = this.normalizarBool(v);
-        }
-        if ("por_llegar" in row || "POR_LLEGAR" in row) {
-          const v = String(row.por_llegar ?? row.POR_LLEGAR).trim();
-          if (v !== "") datosExcel.por_llegar = this.normalizarBool(v);
-        }
-        if ("ocultar_stock" in row || "OCULTAR_STOCK" in row) {
-          const v = String(row.ocultar_stock ?? row.OCULTAR_STOCK).trim();
-          if (v !== "") datosExcel.ocultar_stock = this.normalizarBool(v);
-        }
-        if ("es_compuesto" in row || "ES_COMPUESTO" in row) {
-          const v = String(row.es_compuesto ?? row.ES_COMPUESTO).trim();
-          if (v !== "") datosExcel.es_compuesto = this.normalizarBool(v);
-        }
-        if ("receta" in row || "RECETA" in row) {
+        if ((row.receta ?? row.RECETA) !== undefined) {
           const v = this.normalizarTexto(row.receta ?? row.RECETA);
           if (v === "-") datosExcel.receta = "";
           else if (v !== "") datosExcel.receta = v;
         }
-        if ("imagen" in row || "IMAGEN" in row) {
+        if ((row.imagen ?? row.IMAGEN) !== undefined) {
           const v = this.normalizarTexto(row.imagen ?? row.IMAGEN);
           if (v === "-") datosExcel.imagen = null;
           else if (v !== "") datosExcel.imagen = v;
@@ -219,15 +182,10 @@ window.ExcelMaestroAdmin = {
             es_compuesto: datosExcel.es_compuesto ?? false,
             receta: datosExcel.receta || "",
             imagen: datosExcel.imagen || null,
-            general: 0,
-            sf: 0,
-            fermaca: 0,
-            almacen_mcbo: 0,
-            almacen_ccs: 0,
-            almacen_gua: 0
+            general: 0, sf: 0, fermaca: 0,
+            almacen_mcbo: 0, almacen_ccs: 0, almacen_gua: 0
           });
         } else {
-          // Comparar campo a campo para detectar únicamente lo que sí cambió
           const diff = {};
           for (const [campo, valorNuevo] of Object.entries(datosExcel)) {
             const valorViejo = existente[campo];
@@ -235,31 +193,21 @@ window.ExcelMaestroAdmin = {
               if (Boolean(valorViejo) !== valorNuevo) diff[campo] = valorNuevo;
             } else if (typeof valorNuevo === "number") {
               if (Number(valorViejo || 0) !== valorNuevo) diff[campo] = valorNuevo;
-            } else {
-              const strViejo = this.normalizarTexto(valorViejo);
-              const strNuevo = this.normalizarTexto(valorNuevo);
-              if (strViejo !== strNuevo) diff[campo] = valorNuevo;
+            } else if (this.normalizarTexto(valorViejo) !== this.normalizarTexto(valorNuevo)) {
+              diff[campo] = valorNuevo;
             }
           }
-
-          if (Object.keys(diff).length > 0) {
-            aActualizar.push({ codigo: existente.codigo, patch: diff });
-          } else {
-            sinCambios++;
-          }
+          if (Object.keys(diff).length > 0) aActualizar.push({ codigo: existente.codigo, patch: diff });
+          else sinCambios++;
         }
       }
 
-      if (aActualizar.length === 0 && aCrear.length === 0) {
-        return alert(`No se detectaron modificaciones (${sinCambios} productos revisados sin cambios).`);
+      if (!aActualizar.length && !aCrear.length) {
+        return alert(`Sin modificaciones detectadas (${sinCambios} productos intactos).`);
       }
 
       const confirmar = confirm(
-        `Resumen de cambios detectados:\n\n` +
-        `• Productos modificados a actualizar: ${aActualizar.length}\n` +
-        `• Productos nuevos a crear: ${aCrear.length}\n` +
-        `• Productos sin cambios (no se tocarán): ${sinCambios}\n\n` +
-        `¿Deseas aplicar estos cambios ahora?`
+        `Cambios detectados:\n• Modificados: ${aActualizar.length}\n• Nuevos: ${aCrear.length}\n• Sin cambios (omitidos): ${sinCambios}\n\n¿Aplicar cambios?`
       );
       if (!confirmar) return;
 
@@ -270,65 +218,46 @@ window.ExcelMaestroAdmin = {
         "Prefer": "return=minimal"
       };
 
-      // 1. Actualizar en lotes de 20 solo los modificados
       for (let i = 0; i < aActualizar.length; i += 20) {
         const lote = aActualizar.slice(i, i + 20);
         await Promise.all(
           lote.map(item =>
             fetch(`${SUPABASE_CONFIG.URL}/rest/v1/productos?codigo=eq.${encodeURIComponent(item.codigo)}`, {
-              method: "PATCH",
-              headers,
-              body: JSON.stringify(item.patch)
+              method: "PATCH", headers, body: JSON.stringify(item.patch)
             })
           )
         );
       }
 
-      // 2. Insertar productos nuevos si existen
       if (aCrear.length > 0) {
         await fetch(`${SUPABASE_CONFIG.URL}/rest/v1/productos`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(aCrear)
+          method: "POST", headers, body: JSON.stringify(aCrear)
         });
       }
 
-      if (typeof App !== "undefined" && typeof App.cargarDatosNube === "function") {
-        await App.cargarDatosNube();
-      }
-      if (typeof window.renderizarVistaPreviaCatalogo === "function") {
-        window.renderizarVistaPreviaCatalogo();
-      }
+      if (typeof App !== "undefined" && typeof App.cargarDatosNube === "function") await App.cargarDatosNube();
+      if (typeof window.renderizarVistaPreviaCatalogo === "function") window.renderizarVistaPreviaCatalogo();
+      if (window.AdminProSuite) window.AdminProSuite.actualizarTodo();
 
-      alert(
-        `¡Importación completada con éxito!\n\n` +
-        `• Actualizados: ${aActualizar.length}\n` +
-        `• Creados: ${aCrear.length}\n` +
-        `• Sin cambios (intactos): ${sinCambios}`
-      );
+      alert(`Importación completada: ${aActualizar.length} actualizados, ${aCrear.length} creados, ${sinCambios} sin cambios.`);
     } catch (err) {
-      alert("Error procesando el archivo Excel: " + (err.message || err));
+      alert("Error importando Excel: " + (err.message || err));
     }
   },
 
-  inicializarUI() {
-    // 1. Ocultar los botones superiores "2. Stock (Odoo)" y "3. Precios (Odoo)"
-    Array.from(document.querySelectorAll("header button, header label")).forEach(el => {
+  limpiarBotonesRedundantes() {
+    // Ocultar botones redundantes de cabecera y enlace de cliente
+    document.querySelectorAll("header button, header label, button, label").forEach(el => {
       const txt = (el.textContent || "").trim();
-      if (/2\.\s*Stock\s*\(Odoo\)|3\.\s*Precios\s*\(Odoo\)/i.test(txt)) {
+      if (/^(Plantilla|1\.\s*Estructura Cat[aá]logo|2\.\s*Stock\s*\(Odoo\)|3\.\s*Precios\s*\(Odoo\)|Subir Fotos|Copiar Enlace)$/i.test(txt)) {
         el.style.display = "none";
       }
-      // Mejorar visualmente el boton de Plantilla y Subir Fotos en la cabecera
-      if (/Plantilla/i.test(txt)) {
-        el.title = "Descargar archivo modelo vacío (.xlsx)";
-        el.onclick = (e) => {
-          e.preventDefault();
-          this.exportarPlantillaModelo();
-        };
-      }
     });
+  },
 
-    // 2. Inyectar barra administrativa compacta para Exportar Base Actual / Importar Cambios / Subir Fotos
+  inicializarUI() {
+    this.limpiarBotonesRedundantes();
+
     if (!document.getElementById("panel-excel-admin")) {
       const main = document.querySelector("main");
       if (!main) return;
@@ -338,35 +267,34 @@ window.ExcelMaestroAdmin = {
       panel.className = "bg-white rounded-xl border border-stone-200 shadow-2xs px-5 py-3.5 flex flex-wrap items-center justify-between gap-3";
       panel.innerHTML = `
         <div class="flex items-center gap-2.5">
-          <span class="bg-[#3D441E] text-white text-[11px] font-bold px-2.5 py-1 rounded-md tracking-wide">ADMINISTRACIÓN DE BASE</span>
-          <span class="text-xs text-stone-600">Exporta la base actual, edita en Excel y vuelve a subir: <b>solo se actualizarán los campos modificados</b> (sin afectar stock ni precios de Odoo).</span>
+          <span class="bg-[#3D441E] text-white text-[11px] font-bold px-2.5 py-1 rounded tracking-wide">GESTIÓN MASIVA</span>
+          <span class="text-xs text-stone-600">Edición en Excel (<b>solo actualiza campos modificados</b>) y carga de imágenes.</span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" id="btn-admin-export-base"
-            class="bg-[#3D441E] hover:bg-[#2d3316] text-white text-xs font-bold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 shadow-2xs">
-            📤 Exportar Base Actual (.xlsx)
+            class="bg-[#3D441E] hover:bg-[#2d3316] text-white text-xs font-semibold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 transition">
+            ${this.SVG.download}<span>Exportar Base (.xlsx)</span>
           </button>
 
           <button type="button" id="btn-admin-export-modelo"
-            class="bg-stone-100 hover:bg-stone-200 text-[#3D3935] border border-stone-300 text-xs font-semibold px-3 py-2 rounded-lg inline-flex items-center gap-1.5">
-            📄 Modelo Vacío
+            class="bg-stone-100 hover:bg-stone-200 text-[#3D3935] border border-stone-300 text-xs font-semibold px-3 py-2 rounded-lg inline-flex items-center gap-1.5 transition">
+            ${this.SVG.file}<span>Modelo Vacío</span>
           </button>
 
           <label for="input-admin-import-excel"
-            class="bg-[#435B34] hover:opacity-95 text-white text-xs font-bold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 cursor-pointer shadow-2xs">
-            📥 Importar Modificaciones (.xlsx)
+            class="bg-[#435B34] hover:opacity-95 text-white text-xs font-semibold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition">
+            ${this.SVG.upload}<span>Importar Cambios (.xlsx)</span>
           </label>
           <input type="file" id="input-admin-import-excel" accept=".xlsx,.xls" class="hidden">
 
           <button type="button" id="btn-admin-subir-fotos"
-            class="bg-[#3D3935] hover:bg-black text-white text-xs font-bold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 shadow-2xs">
-            🖼️ Cargar Fotos Masivas
+            class="bg-[#3D3935] hover:bg-black text-white text-xs font-semibold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 transition">
+            ${this.SVG.image}<span>Subir Fotos</span>
           </button>
         </div>
       `;
 
-      // Insertar justo después de las tarjetas KPI superiores
       const primeraSeccion = main.querySelector("section");
       if (primeraSeccion && primeraSeccion.nextSibling) {
         main.insertBefore(panel, primeraSeccion.nextSibling);
@@ -386,7 +314,6 @@ window.ExcelMaestroAdmin = {
         }
       };
 
-      // Conectar "Cargar Fotos Masivas" al input existente de subir fotos en la cabecera
       document.getElementById("btn-admin-subir-fotos").onclick = () => {
         const inputFotosHeader = document.getElementById("input-subir-fotos") ||
           Array.from(document.querySelectorAll("input[type='file']")).find(i => (i.accept || "").includes("image"));
@@ -397,7 +324,7 @@ window.ExcelMaestroAdmin = {
 };
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => setTimeout(() => window.ExcelMaestroAdmin.inicializarUI(), 250));
+  document.addEventListener("DOMContentLoaded", () => setTimeout(() => window.ExcelMaestroAdmin.inicializarUI(), 200));
 } else {
-  setTimeout(() => window.ExcelMaestroAdmin.inicializarUI(), 250);
+  setTimeout(() => window.ExcelMaestroAdmin.inicializarUI(), 200);
 }
