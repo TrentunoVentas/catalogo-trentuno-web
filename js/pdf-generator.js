@@ -1,4 +1,5 @@
-﻿window._cacheImagenesTrentuno = window._cacheImagenesTrentuno || new Map();
+﻿window._cacheFotosPDF = window._cacheFotosPDF || new Map();
+window._cacheImagenesTrentuno = window._cacheImagenesTrentuno || new Map();
 window._urlsFallidasTrentuno = window._urlsFallidasTrentuno || new Set();
 
 const PDFGenerator = {
@@ -218,7 +219,7 @@ const PDFGenerator = {
                 if (!mapaSinExt.has(sinExt)) mapaSinExt.set(sinExt, realName);
             });
 
-            const exts = [".jpg", ".JPG", ".png", ".PNG", ".jpeg", ".JPEG", ".webp"];
+            const exts = (window.StorageIndex && window.StorageIndex.cargado ? (window.StorageIndex.resolverUrl(p) ? [window.StorageIndex.resolverUrl(p)] : []) : [p.imagen ? (/^https?:\/\//i.test(p.imagen) ? p.imagen : `${SUPABASE_CONFIG.URL}/storage/v1/object/public/${SUPABASE_CONFIG.BUCKET_IMAGENES}/${encodeURIComponent(p.imagen)}`) : `${SUPABASE_CONFIG.URL}/storage/v1/object/public/${SUPABASE_CONFIG.BUCKET_IMAGENES}/${encodeURIComponent(p.codigo + ".jpg")}`]);
             const candidatosMarcaPorProd = new Map();
             const candidatosImgPorProd = new Map();
 
@@ -451,5 +452,6 @@ const PDFGenerator = {
         }
     }
 };
+
 
 
