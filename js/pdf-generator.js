@@ -219,7 +219,23 @@ const PDFGenerator = {
                 if (!mapaSinExt.has(sinExt)) mapaSinExt.set(sinExt, realName);
             });
 
-            const exts = (window.StorageIndex && window.StorageIndex.cargado ? (window.StorageIndex.resolverUrl(p) ? [window.StorageIndex.resolverUrl(p)] : []) : [p.imagen ? (/^https?:\/\//i.test(p.imagen) ? p.imagen : `${SUPABASE_CONFIG.URL}/storage/v1/object/public/${SUPABASE_CONFIG.BUCKET_IMAGENES}/${encodeURIComponent(p.imagen)}`) : `${SUPABASE_CONFIG.URL}/storage/v1/object/public/${SUPABASE_CONFIG.BUCKET_IMAGENES}/${encodeURIComponent(p.codigo + ".jpg")}`]);
+            const exts = (() => {
+  const obj = (typeof p !== "undefined" && p) ||
+              (typeof prod !== "undefined" && prod) ||
+              (typeof item !== "undefined" && item) ||
+              (typeof producto !== "undefined" && producto) ||
+              (typeof row !== "undefined" && row) || null;
+  if (!obj) return [];
+  if (window.StorageIndex && window.StorageIndex.cargado) {
+    const u = window.StorageIndex.resolverUrl(obj);
+    return u ? [u] : [];
+  }
+  const raw = String(obj.imagen || "").trim();
+  const cod = String(obj.codigo || "").trim();
+  const base = `${SUPABASE_CONFIG.URL}/storage/v1/object/public/${SUPABASE_CONFIG.BUCKET_IMAGENES}`;
+  if (raw) return [/^https?:\/\//i.test(raw) ? raw : `${base}/${encodeURIComponent(raw)}`];
+  return cod ? [`${base}/${encodeURIComponent(cod + ".jpg")}`] : [];
+})();
             const candidatosMarcaPorProd = new Map();
             const candidatosImgPorProd = new Map();
 
@@ -452,6 +468,7 @@ const PDFGenerator = {
         }
     }
 };
+
 
 
 
