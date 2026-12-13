@@ -234,7 +234,7 @@ const PDFGenerator = {
   const cod = String(obj.codigo || "").trim();
   const base = `${SUPABASE_CONFIG.URL}/storage/v1/object/public/${SUPABASE_CONFIG.BUCKET_IMAGENES}`;
   if (raw) return [/^https?:\/\//i.test(raw) ? raw : `${base}/${encodeURIComponent(raw)}`];
-  return cod ? [`${base}/${encodeURIComponent(cod + ".jpg")}`] : [];
+  return [];
 })();
             const candidatosMarcaPorProd = new Map();
             const candidatosImgPorProd = new Map();
@@ -468,6 +468,7 @@ const PDFGenerator = {
         }
     }
 };
+
 
 
 
