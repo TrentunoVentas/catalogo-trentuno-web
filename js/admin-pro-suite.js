@@ -96,13 +96,24 @@ window.AdminProSuite = {
       card.id = "card-inventario-almacenes";
       card.className = "bg-white rounded-xl border border-stone-200 shadow-2xs px-4 py-3 flex flex-col justify-between min-w-[260px]";
 
-      // Insertar junto a las tarjetas KPI superiores (TOTAL, NUEVOS, REPOSICIÓN, POR LLEGAR)
-      const contenedorKpis = document.getElementById("kpi-total")?.closest(".grid") ||
-        Array.from(document.querySelectorAll("main div")).find(d => d.children.length >= 4 && /TOTAL/i.test(d.textContent || "") && /POR LLEGAR/i.test(d.textContent || ""));
-      if (contenedorKpis) {
-        contenedorKpis.classList.remove("grid-cols-4", "md:grid-cols-4", "lg:grid-cols-4");
-        contenedorKpis.classList.add("grid-cols-1", "sm:grid-cols-2", "lg:grid-cols-5");
-        contenedorKpis.appendChild(card);
+      // Ubicar específicamente el sub-grid de las 4 tarjetas KPI (sin tocar el contenedor de botones derecho)
+      const cardPorLlegar = Array.from(document.querySelectorAll("main div")).find(d =>
+        d.children.length <= 3 && /\bPOR LLEGAR\b/i.test(d.textContent || "") && !/REPOSICI/i.test(d.textContent || "")
+      );
+      const grid4Kpis = cardPorLlegar?.parentElement;
+      const contenedorPadreSuperior = grid4Kpis?.parentElement;
+
+      if (grid4Kpis && contenedorPadreSuperior) {
+        // Convertir el contenedor superior en columna vertical: arriba las 5 tarjetas KPI y abajo la barra de acciones completa
+        contenedorPadreSuperior.className = "flex flex-col gap-3";
+        grid4Kpis.className = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 w-full";
+        grid4Kpis.appendChild(card);
+
+        // Asegurar que la barra de acciones derecha ocupe todo el ancho limpio debajo de los KPIs
+        const barraAcciones = Array.from(contenedorPadreSuperior.children).find(el => el !== grid4Kpis);
+        if (barraAcciones) {
+          barraAcciones.classList.add("w-full", "justify-between");
+        }
       } else {
         kpiGrid.appendChild(card);
       }
@@ -205,10 +216,7 @@ window.AdminProSuite = {
         </button>
       </div>
 
-      <button type="button" id="btn-export-reporte-interno"
-        class="bg-stone-800 hover:bg-black text-white text-xs font-semibold px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition">
-        ${this.SVG.spreadsheet}<span>Reporte Existencias y Tarifas (.xlsx)</span>
-      </button>
+      
     `;
 
     barra.querySelectorAll("[data-audit]").forEach(btn => {
@@ -220,7 +228,7 @@ window.AdminProSuite = {
       };
     });
 
-    document.getElementById("btn-export-reporte-interno").onclick = () => this.exportarReporteInterno();
+    const btnRep = document.getElementById("btn-export-reporte-interno"); if (btnRep) btnRep.onclick = () => this.exportarReporteInterno();
   },
 
   abrirGestorConFiltroEspecial(listaFiltrada, etiqueta) {
@@ -430,3 +438,4 @@ if (document.readyState === "loading") {
 } else {
   window.AdminProSuite.iniciar();
 }
+
