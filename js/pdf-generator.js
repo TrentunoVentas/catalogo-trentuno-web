@@ -474,3 +474,60 @@ const PDFGenerator = {
 
 
 
+
+
+// Barra de progreso visual automática para la exportación de PDF
+(function () {
+  function asegurarBarraPDF() {
+    const sub = Array.from(document.querySelectorAll("div, p, span")).find(el =>
+      el.children.length === 0 && /Cargando fotos del catálogo|Renderizando catálogo|Generando páginas/i.test(el.textContent || "")
+    );
+    if (!sub || !sub.parentElement) return;
+
+    let wrap = document.getElementById("pdf-progress-wrap");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "pdf-progress-wrap";
+      wrap.className = "w-72 sm:w-80 mx-auto mt-3";
+      wrap.innerHTML = `
+        <div class="flex justify-between text-[11px] font-bold text-[#B3D2B5] mb-1">
+          <span id="pdf-progress-etiqueta">Preparando fotos...</span>
+          <span id="pdf-progress-pct">0%</span>
+        </div>
+        <div class="w-full h-2.5 bg-black/50 rounded-full overflow-hidden border border-white/15">
+          <div id="pdf-progress-fill" class="h-full bg-gradient-to-r from-[#435B34] via-[#7da864] to-[#B3D2B5] rounded-full transition-all duration-150 ease-out" style="width: 4%"></div>
+        </div>
+      `;
+      sub.parentElement.appendChild(wrap);
+    }
+
+    const txt = sub.textContent || "";
+    const match = txt.match(/\((\d+)\s+de\s+(\d+)\)/i);
+    const fill = document.getElementById("pdf-progress-fill");
+    const pctEl = document.getElementById("pdf-progress-pct");
+    const etqEl = document.getElementById("pdf-progress-etiqueta");
+
+    if (match && fill && pctEl && etqEl) {
+      const actual = Number(match[1]);
+      const total = Math.max(1, Number(match[2]));
+      // Las fotos representan del 5% al 85%, y el armado del PDF del 85% al 100%
+      const pct = Math.min(85, Math.max(5, Math.round((actual / total) * 80) + 5));
+      fill.style.width = `${pct}%`;
+      pctEl.textContent = `${pct}%`;
+      etqEl.textContent = actual >= total ? "Ensamblando páginas PDF..." : "Descargando imágenes...";
+    } else if (/Renderizando|Ensamblando|Guardando/i.test(txt) && fill && pctEl && etqEl) {
+      fill.style.width = "95%";
+      pctEl.textContent = "95%";
+      etqEl.textContent = "Finalizando archivo PDF...";
+    }
+  }
+
+  const obs = new MutationObserver(() => asegurarBarraPDF());
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  } else {
+    document.addEventListener("DOMContentLoaded", () => {
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+  }
+})();
