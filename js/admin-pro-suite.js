@@ -1,17 +1,21 @@
-﻿// Suite Administrativa Minimalista: Cuadro de Inventario por Almacén (según filtros), Auditoría Vectorial y Toasts
+﻿// Suite Administrativa Minimalista: Auditoría real de Storage, Inline Tags en Inventario, SVG Vectoriales y Toasts
 window.AdminProSuite = {
   SVG: {
     warehouse: `<svg class="w-4 h-4 text-[#3D441E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect x="6" y="10" width="12" height="12"/></svg>`,
     cameraOff: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="2" x2="22" y2="22"/><path d="M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16"/><path d="M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5"/><path d="M14.121 15.121A3 3 0 1 1 9.88 10.88"/></svg>`,
     dollarAlert: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
     fileWarn: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>`,
-    spreadsheet: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg>`,
+    eye: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    eyeOff: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`,
+    edit: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
+    trash: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+    box: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`,
     check: `<svg class="w-4 h-4 shrink-0 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
     warn: `<svg class="w-4 h-4 shrink-0 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
     err: `<svg class="w-4 h-4 shrink-0 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`
   },
 
-  toast(mensaje, tipo = "ok", duracion = 3600) {
+  toast(mensaje, tipo = "ok", duracion = 3400) {
     let cont = document.getElementById("trentuno-toast-container");
     if (!cont) {
       cont = document.createElement("div");
@@ -38,13 +42,26 @@ window.AdminProSuite = {
     }, duracion);
   },
 
-  // Obtener exactamente los productos que coinciden con los filtros activos en pantalla
+  // Verificar si un producto realmente tiene foto existente en Storage (detecta casos como KBEMP1)
+  productoTieneFotoReal(p) {
+    const img = String(p.imagen || "").trim();
+    const cod = String(p.codigo || "").trim().toUpperCase();
+    if (!img && !cod) return false;
+
+    if (window.StorageIndex && window.StorageIndex.mapaArchivos instanceof Map && window.StorageIndex.mapaArchivos.size > 0) {
+      const baseImg = img.replace(/\.[^/.]+$/, "").trim().toUpperCase();
+      if (baseImg && window.StorageIndex.mapaArchivos.has(baseImg)) return true;
+      if (cod && window.StorageIndex.mapaArchivos.has(cod)) return true;
+      return false;
+    }
+
+    return Boolean(img);
+  },
+
   obtenerProductosFiltradosActuales() {
     const productos = (typeof App !== "undefined" && Array.isArray(App.productos)) ? App.productos : [];
     if (!productos.length) return [];
 
-    // Leer filtros de los selectores del panel de configuración
-    const selMarcas = document.getElementById("filtro-marca") || document.querySelector("select[multiple]");
     const selectsMulti = Array.from(document.querySelectorAll("select[multiple]"));
     const selectMarca = selectsMulti[0];
     const selectCat = selectsMulti[1];
@@ -57,7 +74,7 @@ window.AdminProSuite = {
       : [];
 
     const selectSub = Array.from(document.querySelectorAll("select:not([multiple])")).find(s =>
-      Array.from(s.options).some(o => /^Todas\s*\(/i.test(o.textContent || ""))
+      Array.from(s.options).some(o => /^Todas/i.test(o.textContent || ""))
     );
     const subSel = (selectSub && selectSub.value && !/^Todas/i.test(selectSub.value)) ? selectSub.value : "";
 
@@ -85,8 +102,7 @@ window.AdminProSuite = {
     });
   },
 
-  // Cuadro dinámico de Inventario Total y desglose por Almacén (Mcbo / Ccs / Gua)
-    renderizarCuadroInventarioAlmacenes() {
+  renderizarCuadroInventarioAlmacenes() {
     const kpiGrid = document.querySelector("main section .grid") || document.querySelector("main section");
     if (!kpiGrid) return;
 
@@ -104,7 +120,6 @@ window.AdminProSuite = {
 
       if (grid4Kpis && contenedorPadreSuperior) {
         contenedorPadreSuperior.className = "flex flex-col gap-3";
-        // Grid de 12 columnas: 2 cols para cada KPI simple (8 cols) + 4 cols para el resumen de almacenes
         grid4Kpis.className = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 w-full items-stretch";
 
         const subtitulosKpi = [
@@ -126,7 +141,6 @@ window.AdminProSuite = {
 
         grid4Kpis.appendChild(card);
 
-        // Organizar la barra de acciones inferior en 3 grupos lógicos limpios y sin "Copiar Enlace"
         const barraAcciones = Array.from(contenedorPadreSuperior.children).find(el => el !== grid4Kpis);
         if (barraAcciones) {
           barraAcciones.className = "bg-white rounded-xl border border-stone-200 shadow-2xs px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 w-full";
@@ -203,7 +217,8 @@ window.AdminProSuite = {
 
     for (const p of productos) {
       const stockTotal = Number(p.almacen_mcbo || 0) + Number(p.almacen_ccs || 0) + Number(p.almacen_gua || 0);
-      if (stockTotal > 0 && !String(p.imagen || "").trim()) sinFoto.push(p);
+      // Evaluar si la foto existe realmente en Storage (incluye KBEMP1 y cualquier artículo sin archivo real)
+      if (!this.productoTieneFotoReal(p)) sinFoto.push(p);
       if (stockTotal > 0 && Number(p.general || 0) <= 0) sinPrecio.push(p);
       if (!String(p.descripcion || "").trim() || !String(p.subcategoria || "").trim()) incompletos.push(p);
     }
@@ -229,7 +244,7 @@ window.AdminProSuite = {
         <span class="font-bold text-stone-500 uppercase tracking-wider text-[11px]">Auditoría:</span>
         <button type="button" data-audit="sinFoto"
           class="px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1.5 transition ${sinFoto.length ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100" : "bg-emerald-50 text-emerald-700 border-emerald-200"}">
-          ${this.SVG.cameraOff}<span>Sin foto: <b>${sinFoto.length}</b></span>
+          ${this.SVG.cameraOff}<span>Sin foto real: <b>${sinFoto.length}</b></span>
         </button>
         <button type="button" data-audit="sinPrecio"
           class="px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1.5 transition ${sinPrecio.length ? "bg-red-50 text-red-800 border-red-300 hover:bg-red-100" : "bg-emerald-50 text-emerald-700 border-emerald-200"}">
@@ -240,8 +255,6 @@ window.AdminProSuite = {
           ${this.SVG.fileWarn}<span>Incompletos: <b>${incompletos.length}</b></span>
         </button>
       </div>
-
-      
     `;
 
     barra.querySelectorAll("[data-audit]").forEach(btn => {
@@ -252,13 +265,11 @@ window.AdminProSuite = {
         this.abrirGestorConFiltroEspecial(lista, tipo);
       };
     });
-
-    const btnRep = document.getElementById("btn-export-reporte-interno"); if (btnRep) btnRep.onclick = () => this.exportarReporteInterno();
   },
 
   abrirGestorConFiltroEspecial(listaFiltrada, etiqueta) {
     const titulos = {
-      sinFoto: "Sin foto (con stock)",
+      sinFoto: "Sin foto real en Storage",
       sinPrecio: "Sin precio General ($0.00)",
       incompletos: "Sin descripción o subcategoría"
     };
@@ -278,54 +289,172 @@ window.AdminProSuite = {
     }, 150);
   },
 
-  async exportarReporteInterno() {
-    if (window.ExcelMaestroAdmin) {
-      const ok = await window.ExcelMaestroAdmin.asegurarSheetJS();
-      if (!ok) return this.toast("No se pudo cargar SheetJS.", "err");
+  // Vectorizar iconos de Vista Previa y agregar selector de ancho (Centrada vs Ancho Completo)
+  mejorarVistaPreviaUI() {
+    const headerPreview = Array.from(document.querySelectorAll("div, header, section")).find(el =>
+      el.children.length >= 2 && /VISTA PREVIA EN VIVO DEL CAT[ÁA]LOGO/i.test(el.textContent || "") && el.offsetHeight < 90
+    );
+    if (!headerPreview || headerPreview.dataset.svgPreviewListo) return;
+    headerPreview.dataset.svgPreviewListo = "1";
+
+    // Reemplazar emoji del ojo por SVG minimalista
+    const tituloSpan = Array.from(headerPreview.querySelectorAll("span, div, h2, h3")).find(el =>
+      /VISTA PREVIA EN VIVO DEL CAT[ÁA]LOGO/i.test(el.textContent || "")
+    );
+    if (tituloSpan) {
+      tituloSpan.innerHTML = tituloSpan.innerHTML.replace(/^[^\w<]*VISTA PREVIA/i, `<span class="inline-flex items-center gap-2">${this.SVG.eye}<span>VISTA PREVIA`) + "</span>";
     }
-    const productos = (typeof App !== "undefined" && Array.isArray(App.productos)) ? App.productos : [];
-    if (!productos.length) return this.toast("No hay productos cargados.", "warn");
 
-    const filas = [...productos]
-      .sort((a, b) => String(a.categoria || "").localeCompare(String(b.categoria || ""), "es") || String(a.codigo || "").localeCompare(String(b.codigo || ""), "es"))
-      .map(p => {
-        const mcbo = Number(p.almacen_mcbo || 0);
-        const ccs = Number(p.almacen_ccs || 0);
-        const gua = Number(p.almacen_gua || 0);
-        return {
-          Codigo: String(p.codigo || "").trim(),
-          Marca: String(p.marca || "").trim(),
-          Categoria: String(p.categoria || "").trim(),
-          Subcategoria: String(p.subcategoria || "").trim(),
-          Descripcion: String(p.descripcion || "").trim(),
-          Empaque: Number(p.cantidad || 1),
-          Stock_Mcbo: mcbo,
-          Stock_Ccs: ccs,
-          Stock_Gua: gua,
-          Stock_Total: mcbo + ccs + gua,
-          Tarifa_General_USD: Number(p.general || 0),
-          Tarifa_SF_USD: Number(p.sf || 0),
-          Tarifa_Fermaca_USD: Number(p.fermaca || 0),
-          Nuevo: p.nuevo ? "SI" : "NO",
-          Reposicion: p.reposicion ? "SI" : "NO",
-          Por_Llegar: p.por_llegar ? "SI" : "NO",
-          Oculto: p.ocultar_stock ? "SI" : "NO",
-          Archivo_Foto: String(p.imagen || "").trim()
+    // Agregar botón para expandir la hoja de vista previa al ancho completo (aprovechando los márgenes blancos)
+    const controlsRight = headerPreview.lastElementChild;
+    if (controlsRight && !document.getElementById("btn-toggle-ancho-preview")) {
+      const btnAncho = document.createElement("button");
+      btnAncho.id = "btn-toggle-ancho-preview";
+      btnAncho.type = "button";
+      btnAncho.className = "bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition border border-white/15";
+      btnAncho.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg><span>Expandir Vista</span>`;
+
+      let expandido = false;
+      btnAncho.onclick = () => {
+        expandido = !expandido;
+        const hoja = headerPreview.parentElement?.querySelector(".max-w-4xl, .max-w-5xl, .max-w-6xl, [class*='max-w-']") ||
+          headerPreview.parentElement?.querySelector("table")?.closest("div");
+        if (hoja) {
+          hoja.style.maxWidth = expandido ? "100%" : "";
+          hoja.style.width = expandido ? "100%" : "";
+        }
+        btnAncho.querySelector("span").textContent = expandido ? "Vista Compacta" : "Expandir Vista";
+      };
+      controlsRight.prepend(btnAncho);
+    }
+  },
+
+  // Vectorizar Gestor de Inventario + Agregar botones rápidos de etiquetas (Nuevo, Rep., Llegar, Ocultar) en cada fila
+  mejorarTablaGestorInventario() {
+    const modal = document.getElementById("modal-inventario") ||
+      Array.from(document.querySelectorAll("div")).find(d => d.offsetParent !== null && /GESTOR DE INVENTARIO TOTAL/i.test(d.textContent || ""));
+    if (!modal) return;
+
+    // 1. Vectorizar título del modal (quitar emoji de caja)
+    const headerModal = Array.from(modal.querySelectorAll("div, h2, h3")).find(el =>
+      el.children.length <= 2 && /GESTOR DE INVENTARIO TOTAL/i.test(el.textContent || "")
+    );
+    if (headerModal && !headerModal.dataset.svgTitle) {
+      headerModal.dataset.svgTitle = "1";
+      headerModal.innerHTML = `<span class="inline-flex items-center gap-2">${this.SVG.box}<span>GESTOR DE INVENTARIO TOTAL</span></span>`;
+    }
+
+    // 2. Recorrer filas visibles para poner botones conmutables de etiquetas y SVG en Editar / Eliminar
+    const filas = modal.querySelectorAll("tbody tr");
+    if (!filas.length) return;
+
+    const mapaProds = new Map();
+    (App?.productos || []).forEach(p => {
+      if (p && p.codigo) mapaProds.set(String(p.codigo).trim().toUpperCase(), p);
+    });
+
+    filas.forEach(tr => {
+      const tds = tr.querySelectorAll("td");
+      if (tds.length < 8) return;
+
+      const cod = (tds[2]?.textContent || "").trim().toUpperCase();
+      const prod = mapaProds.get(cod);
+
+      // Columna ETIQUETAS (índice 6): renderizar 4 botones rápidos para marcar/ocultar en 1 clic
+      const tdEtiquetas = tds[6];
+      if (prod && tdEtiquetas && tdEtiquetas.dataset.codigoRendered !== cod) {
+        tdEtiquetas.dataset.codigoRendered = cod;
+        const pill = (campo, label, activo, clasesActivas) => `
+          <button type="button"
+            data-inline-tag="${campo}"
+            data-codigo="${prod.codigo}"
+            data-val="${activo ? "1" : "0"}"
+            title="Clic para ${activo ? "desactivar" : "activar"} ${label}"
+            class="px-2 py-0.5 rounded text-[10px] font-bold border transition cursor-pointer ${
+              activo
+                ? clasesActivas
+                : "bg-stone-50 text-stone-400 border-stone-200 hover:border-stone-400 hover:text-stone-700"
+            }">
+            ${label}
+          </button>`;
+
+        tdEtiquetas.innerHTML = `
+          <div class="flex flex-wrap items-center gap-1 min-w-[185px]">
+            ${pill("nuevo", "Nuevo", Boolean(prod.nuevo), "bg-emerald-100 text-emerald-800 border-emerald-300")}
+            ${pill("reposicion", "Rep.", Boolean(prod.reposicion), "bg-blue-100 text-blue-800 border-blue-300")}
+            ${pill("por_llegar", "Llegar", Boolean(prod.por_llegar), "bg-amber-100 text-amber-800 border-amber-300")}
+            ${pill("ocultar_stock", "Ocultar", Boolean(prod.ocultar_stock), "bg-red-100 text-red-800 border-red-300")}
+          </div>
+        `;
+      }
+
+      // Columna ACCIONES (última celda): reemplazar emojis ✏️ y 🗑️ por iconos SVG vectoriales limpios
+      const tdAcciones = tds[tds.length - 1];
+      if (tdAcciones && !tdAcciones.dataset.svgAcciones) {
+        tdAcciones.dataset.svgAcciones = "1";
+        tdAcciones.querySelectorAll("button").forEach(btn => {
+          const txt = (btn.textContent || "").trim();
+          if (/Editar/i.test(txt)) {
+            btn.classList.add("inline-flex", "items-center", "gap-1");
+            btn.innerHTML = `${this.SVG.edit}<span>Editar</span>`;
+          } else if (btn.querySelector("svg") === null) {
+            // Botón de eliminar (papelera)
+            btn.classList.add("inline-flex", "items-center", "justify-center");
+            btn.innerHTML = this.SVG.trash;
+          }
+        });
+      }
+    });
+  },
+
+  activarInlineEditInventario() {
+    document.addEventListener("click", async (e) => {
+      const badge = e.target.closest("[data-inline-tag]");
+      if (!badge) return;
+      e.stopPropagation();
+
+      const codigo = badge.getAttribute("data-codigo");
+      const campo = badge.getAttribute("data-inline-tag");
+      const nuevoValor = !(badge.getAttribute("data-val") === "1");
+
+      badge.style.opacity = "0.5";
+
+      try {
+        const res = await fetch(`${SUPABASE_CONFIG.URL}/rest/v1/productos?codigo=eq.${encodeURIComponent(codigo)}`, {
+          method: "PATCH",
+          headers: {
+            "apikey": SUPABASE_CONFIG.ANON_KEY,
+            "Authorization": `Bearer ${SUPABASE_CONFIG.ANON_KEY}`,
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal"
+          },
+          body: JSON.stringify({ [campo]: nuevoValor })
+        });
+        if (!res.ok) throw new Error(await res.text());
+
+        const prod = (App?.productos || []).find(p => p.codigo === codigo);
+        if (prod) prod[campo] = nuevoValor;
+
+        // Forzar re-render de esa celda y de la vista previa
+        const td = badge.closest("td");
+        if (td) delete td.dataset.codigoRendered;
+        this.mejorarTablaGestorInventario();
+
+        if (typeof window.renderizarVistaPreviaCatalogo === "function") window.renderizarVistaPreviaCatalogo();
+        this.actualizarTodo();
+
+        const nombresLegibles = {
+          nuevo: "Nuevo",
+          reposicion: "Reposición",
+          por_llegar: "Por Llegar",
+          ocultar_stock: "Oculto en catálogo"
         };
-      });
-
-    const ws = XLSX.utils.json_to_sheet(filas);
-    ws["!cols"] = [
-      { wch: 16 }, { wch: 13 }, { wch: 20 }, { wch: 24 }, { wch: 45 },
-      { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 13 },
-      { wch: 16 }, { wch: 15 }, { wch: 17 }, { wch: 8 }, { wch: 11 },
-      { wch: 11 }, { wch: 9 }, { wch: 18 }
-    ];
-
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Inventario_Tarifas");
-    XLSX.writeFile(wb, `TRENTUNO_Reporte_Existencias_Tarifas_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    this.toast(`Reporte interno exportado (${filas.length} artículos).`, "ok");
+        this.toast(`${codigo}: ${nombresLegibles[campo] || campo} → ${nuevoValor ? "Activado" : "Desactivado"}`, "ok", 2200);
+      } catch (err) {
+        badge.style.opacity = "1";
+        this.toast(`Error actualizando ${codigo}: ${err.message || err}`, "err");
+      }
+    });
   },
 
   prepararAutoVinculoFotos() {
@@ -382,45 +511,10 @@ window.AdminProSuite = {
     });
   },
 
-  activarInlineEditInventario() {
-    document.addEventListener("click", async (e) => {
-      const badge = e.target.closest("[data-inline-tag]");
-      if (!badge) return;
-      e.stopPropagation();
-
-      const codigo = badge.getAttribute("data-codigo");
-      const campo = badge.getAttribute("data-inline-tag");
-      const nuevoValor = !(badge.getAttribute("data-val") === "1");
-
-      try {
-        const res = await fetch(`${SUPABASE_CONFIG.URL}/rest/v1/productos?codigo=eq.${encodeURIComponent(codigo)}`, {
-          method: "PATCH",
-          headers: {
-            "apikey": SUPABASE_CONFIG.ANON_KEY,
-            "Authorization": `Bearer ${SUPABASE_CONFIG.ANON_KEY}`,
-            "Content-Type": "application/json",
-            "Prefer": "return=minimal"
-          },
-          body: JSON.stringify({ [campo]: nuevoValor })
-        });
-        if (!res.ok) throw new Error(await res.text());
-
-        const prod = (App?.productos || []).find(p => p.codigo === codigo);
-        if (prod) prod[campo] = nuevoValor;
-
-        if (window.InventarioUI && typeof window.InventarioUI.renderizarTabla === "function") window.InventarioUI.renderizarTabla();
-        if (typeof window.renderizarVistaPreviaCatalogo === "function") window.renderizarVistaPreviaCatalogo();
-        this.actualizarTodo();
-        this.toast(`${codigo}: ${campo.replace("_", " ")} → ${nuevoValor ? "Activo" : "Inactivo"}`, "ok", 2200);
-      } catch (err) {
-        this.toast(`Error actualizando ${codigo}: ${err.message || err}`, "err");
-      }
-    });
-  },
-
   actualizarTodo() {
     this.renderizarCuadroInventarioAlmacenes();
     this.renderizarBarraAuditoria();
+    this.mejorarVistaPreviaUI();
   },
 
   enlazarEventosFiltros() {
@@ -448,11 +542,22 @@ window.AdminProSuite = {
     this.activarInlineEditInventario();
     this.enlazarEventosFiltros();
 
+    // Vigilar apertura o paginación del Gestor de Inventario para inyectar botones de etiquetas y SVG
+    setInterval(() => this.mejorarTablaGestorInventario(), 350);
+
     const esperarCarga = setInterval(() => {
       if (typeof App !== "undefined" && Array.isArray(App.productos) && App.productos.length > 0 && document.getElementById("panel-excel-admin")) {
         clearInterval(esperarCarga);
+        App.productos.forEach(p => {
+          if (p.marca) p.marca = String(p.marca).trim().replace(/\.(jpe?g|png|webp)$/i, "").toUpperCase();
+          if (p.categoria) p.categoria = String(p.categoria).trim().replace(/\.(jpe?g|png|webp)$/i, "");
+          if (p.subcategoria) p.subcategoria = String(p.subcategoria).trim().replace(/\.(jpe?g|png|webp)$/i, "");
+        });
         this.actualizarTodo();
         this.prepararAutoVinculoFotos();
+
+        // Recalcular auditoría cuando StorageIndex termine de indexar el bucket IMAGENES
+        setTimeout(() => this.renderizarBarraAuditoria(), 1500);
       }
     }, 300);
   }
@@ -463,5 +568,3 @@ if (document.readyState === "loading") {
 } else {
   window.AdminProSuite.iniciar();
 }
-
-
