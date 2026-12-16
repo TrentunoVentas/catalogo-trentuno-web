@@ -1,5 +1,7 @@
-﻿// Suite Administrativa Minimalista: Auditoría real de Storage, Inline Tags en Inventario, SVG Vectoriales y Toasts
+﻿// Suite Administrativa Minimalista: Auditoría Directa en Vista Previa, Etiquetas Laterales en Vivo y SVG Vectoriales
 window.AdminProSuite = {
+  filtroAuditoriaActivo: null, // "sinFoto" | "sinPrecio" | "incompletos" | "ocultos" | null
+
   SVG: {
     warehouse: `<svg class="w-4 h-4 text-[#3D441E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect x="6" y="10" width="12" height="12"/></svg>`,
     cameraOff: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="2" x2="22" y2="22"/><path d="M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16"/><path d="M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5"/><path d="M14.121 15.121A3 3 0 1 1 9.88 10.88"/></svg>`,
@@ -15,7 +17,7 @@ window.AdminProSuite = {
     err: `<svg class="w-4 h-4 shrink-0 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`
   },
 
-  toast(mensaje, tipo = "ok", duracion = 3400) {
+  toast(mensaje, tipo = "ok", duracion = 3200) {
     let cont = document.getElementById("trentuno-toast-container");
     if (!cont) {
       cont = document.createElement("div");
@@ -42,7 +44,6 @@ window.AdminProSuite = {
     }, duracion);
   },
 
-  // Verificar si un producto realmente tiene foto existente en Storage (detecta casos como KBEMP1)
   productoTieneFotoReal(p) {
     const img = String(p.imagen || "").trim();
     const cod = String(p.codigo || "").trim().toUpperCase();
@@ -214,15 +215,16 @@ window.AdminProSuite = {
     const sinFoto = [];
     const sinPrecio = [];
     const incompletos = [];
+    const ocultos = [];
 
     for (const p of productos) {
       const stockTotal = Number(p.almacen_mcbo || 0) + Number(p.almacen_ccs || 0) + Number(p.almacen_gua || 0);
-      // Evaluar si la foto existe realmente en Storage (incluye KBEMP1 y cualquier artículo sin archivo real)
       if (!this.productoTieneFotoReal(p)) sinFoto.push(p);
       if (stockTotal > 0 && Number(p.general || 0) <= 0) sinPrecio.push(p);
       if (!String(p.descripcion || "").trim() || !String(p.subcategoria || "").trim()) incompletos.push(p);
+      if (p.ocultar_stock) ocultos.push(p);
     }
-    return { sinFoto, sinPrecio, incompletos };
+    return { sinFoto, sinPrecio, incompletos, ocultos };
   },
 
   renderizarBarraAuditoria() {
@@ -237,23 +239,55 @@ window.AdminProSuite = {
       panelAdmin.appendChild(barra);
     }
 
-    const { sinFoto, sinPrecio, incompletos } = this.calcularAuditoria();
+    const { sinFoto, sinPrecio, incompletos, ocultos } = this.calcularAuditoria();
+    const act = this.filtroAuditoriaActivo;
 
     barra.innerHTML = `
       <div class="flex flex-wrap items-center gap-2">
-        <span class="font-bold text-stone-500 uppercase tracking-wider text-[11px]">Auditoría:</span>
+        <span class="font-bold text-stone-500 uppercase tracking-wider text-[11px]">Filtrar Vista Previa:</span>
+
         <button type="button" data-audit="sinFoto"
-          class="px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1.5 transition ${sinFoto.length ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100" : "bg-emerald-50 text-emerald-700 border-emerald-200"}">
+          class="px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1.5 transition ${
+            act === "sinFoto"
+              ? "bg-amber-600 text-white border-amber-700 shadow-2xs"
+              : (sinFoto.length ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100" : "bg-emerald-50 text-emerald-700 border-emerald-200")
+          }">
           ${this.SVG.cameraOff}<span>Sin foto real: <b>${sinFoto.length}</b></span>
         </button>
+
         <button type="button" data-audit="sinPrecio"
-          class="px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1.5 transition ${sinPrecio.length ? "bg-red-50 text-red-800 border-red-300 hover:bg-red-100" : "bg-emerald-50 text-emerald-700 border-emerald-200"}">
+          class="px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1.5 transition ${
+            act === "sinPrecio"
+              ? "bg-red-600 text-white border-red-700 shadow-2xs"
+              : (sinPrecio.length ? "bg-red-50 text-red-800 border-red-300 hover:bg-red-100" : "bg-emerald-50 text-emerald-700 border-emerald-200")
+          }">
           ${this.SVG.dollarAlert}<span>Sin precio: <b>${sinPrecio.length}</b></span>
         </button>
+
         <button type="button" data-audit="incompletos"
-          class="px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1.5 transition ${incompletos.length ? "bg-stone-100 text-stone-800 border-stone-300 hover:bg-stone-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}">
+          class="px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1.5 transition ${
+            act === "incompletos"
+              ? "bg-stone-800 text-white border-stone-900 shadow-2xs"
+              : (incompletos.length ? "bg-stone-100 text-stone-800 border-stone-300 hover:bg-stone-200" : "bg-emerald-50 text-emerald-700 border-emerald-200")
+          }">
           ${this.SVG.fileWarn}<span>Incompletos: <b>${incompletos.length}</b></span>
         </button>
+
+        <button type="button" data-audit="ocultos"
+          class="px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1.5 transition ${
+            act === "ocultos"
+              ? "bg-red-800 text-white border-red-900 shadow-2xs"
+              : "bg-stone-50 text-stone-700 border-stone-300 hover:bg-stone-100"
+          }">
+          ${this.SVG.eyeOff}<span>Ocultos: <b>${ocultos.length}</b></span>
+        </button>
+
+        ${act ? `
+          <button type="button" id="btn-limpiar-filtro-auditoria"
+            class="px-2.5 py-1 rounded-md font-bold bg-stone-800 text-white hover:bg-black inline-flex items-center gap-1 transition">
+            <span>× Quitar filtro</span>
+          </button>
+        ` : ""}
       </div>
     `;
 
@@ -261,35 +295,135 @@ window.AdminProSuite = {
       btn.onclick = () => {
         const tipo = btn.getAttribute("data-audit");
         const lista = this.calcularAuditoria()[tipo] || [];
-        if (!lista.length) return this.toast("Sin artículos pendientes en esta categoría.", "ok");
-        this.abrirGestorConFiltroEspecial(lista, tipo);
+        if (this.filtroAuditoriaActivo === tipo) {
+          this.filtroAuditoriaActivo = null;
+        } else {
+          if (!lista.length) return this.toast("No hay artículos en esta categoría.", "ok");
+          this.filtroAuditoriaActivo = tipo;
+        }
+        this.renderizarBarraAuditoria();
+        this.aplicarFiltroEnVistaPrevia(true);
       };
     });
+
+    const btnLimpiar = document.getElementById("btn-limpiar-filtro-auditoria");
+    if (btnLimpiar) {
+      btnLimpiar.onclick = () => {
+        this.filtroAuditoriaActivo = null;
+        this.renderizarBarraAuditoria();
+        this.aplicarFiltroEnVistaPrevia(false);
+      };
+    }
   },
 
-  abrirGestorConFiltroEspecial(listaFiltrada, etiqueta) {
-    const titulos = {
-      sinFoto: "Sin foto real en Storage",
-      sinPrecio: "Sin precio General ($0.00)",
-      incompletos: "Sin descripción o subcategoría"
-    };
-    const codigosSet = new Set(listaFiltrada.map(p => String(p.codigo || "").toUpperCase()));
-    const btnGestor = Array.from(document.querySelectorAll("button")).find(b => /Gestionar Inventario Completo/i.test(b.textContent || ""));
-    if (btnGestor) btnGestor.click();
+  // Filtra directamente las filas de la Vista Previa en Vivo (sin abrir modal) y añade la columna lateral de etiquetas
+  aplicarFiltroEnVistaPrevia(hacerScroll = false) {
+    const headerPreview = Array.from(document.querySelectorAll("div, header, section")).find(el =>
+      el.children.length >= 2 && /VISTA PREVIA EN VIVO DEL CAT[ÁA]LOGO/i.test(el.textContent || "") && el.offsetHeight < 90
+    );
+    if (!headerPreview) return;
 
-    setTimeout(() => {
-      if (window.InventarioUI && Array.isArray(App?.productos)) {
-        const subconjunto = App.productos.filter(p => codigosSet.has(String(p.codigo || "").toUpperCase()));
-        if (typeof window.InventarioUI.renderizarTabla === "function") {
-          window.InventarioUI.productosFiltrados = subconjunto;
-          window.InventarioUI.renderizarTabla();
-        }
-        this.toast(`Mostrando ${subconjunto.length} artículos: ${titulos[etiqueta] || ""}`, "warn");
+    const contenedorPreview = headerPreview.parentElement;
+    const tabla = contenedorPreview?.querySelector("table");
+    if (!tabla) return;
+
+    // 1. Expandir el ancho del contenedor blanco de la Vista Previa para aprovechar toda la pantalla
+    const hojaBlanca = tabla.closest("div");
+    if (hojaBlanca) {
+      hojaBlanca.style.maxWidth = "100%";
+      hojaBlanca.style.width = "100%";
+    }
+
+    // 2. Asegurar el encabezado de la columna lateral "Etiquetas / Acción"
+    const theadRow = tabla.querySelector("thead tr");
+    if (theadRow && !theadRow.querySelector("th.col-admin-tags")) {
+      const th = document.createElement("th");
+      th.className = "col-admin-tags px-3 py-2.5 text-center text-xs font-bold uppercase tracking-wider text-white bg-[#2C2825] w-48";
+      th.textContent = "Etiquetas / Estado";
+      theadRow.appendChild(th);
+    }
+
+    const mapaProds = new Map();
+    (App?.productos || []).forEach(p => {
+      if (p && p.codigo) mapaProds.set(String(p.codigo).trim().toUpperCase(), p);
+    });
+
+    const act = this.filtroAuditoriaActivo;
+    let codigosPermitidos = null;
+    if (act) {
+      const lista = this.calcularAuditoria()[act] || [];
+      codigosPermitidos = new Set(lista.map(p => String(p.codigo || "").trim().toUpperCase()));
+    }
+
+    // 3. Recorrer filas de la Vista Previa: filtrar si hay auditoría activa + inyectar columna lateral de etiquetas
+    let visibles = 0;
+    const filas = Array.from(tabla.querySelectorAll("tbody tr"));
+
+    filas.forEach(tr => {
+      const tds = tr.querySelectorAll("td");
+      // Filas separadoras de categoría (colspan)
+      if (tds.length <= 2) {
+        tr.style.display = act ? "none" : "";
+        return;
       }
-    }, 150);
+
+      const cod = (tds[1]?.textContent || "").trim().toUpperCase();
+      const prod = mapaProds.get(cod);
+
+      // Filtrar fila según el botón de auditoría pulsado
+      if (codigosPermitidos && !codigosPermitidos.has(cod)) {
+        tr.style.display = "none";
+        return;
+      }
+
+      tr.style.display = "";
+      visibles++;
+
+      // Inyectar o actualizar la celda lateral de Etiquetas / Estado en esta fila
+      let tdTags = tr.querySelector("td.col-admin-tags");
+      if (!tdTags) {
+        tdTags = document.createElement("td");
+        tdTags.className = "col-admin-tags px-2.5 py-2 border-l border-stone-200 bg-stone-50/60 align-middle text-center";
+        tr.appendChild(tdTags);
+      }
+
+      if (prod) {
+        const pill = (campo, label, activo, clasesActivas) => `
+          <button type="button"
+            data-inline-tag="${campo}"
+            data-codigo="${prod.codigo}"
+            data-val="${activo ? "1" : "0"}"
+            title="Clic para ${activo ? "desactivar" : "activar"} ${label}"
+            class="px-2 py-1 rounded text-[10px] font-bold border transition cursor-pointer ${
+              activo
+                ? clasesActivas
+                : "bg-white text-stone-400 border-stone-200 hover:border-stone-400 hover:text-stone-700"
+            }">
+            ${label}
+          </button>`;
+
+        tdTags.innerHTML = `
+          <div class="grid grid-cols-2 gap-1 min-w-[140px]">
+            ${pill("nuevo", "Nuevo", Boolean(prod.nuevo), "bg-emerald-100 text-emerald-800 border-emerald-300")}
+            ${pill("reposicion", "Rep.", Boolean(prod.reposicion), "bg-blue-100 text-blue-800 border-blue-300")}
+            ${pill("por_llegar", "Llegar", Boolean(prod.por_llegar), "bg-amber-100 text-amber-800 border-amber-300")}
+            ${pill("ocultar_stock", "Ocultar", Boolean(prod.ocultar_stock), "bg-red-100 text-red-800 border-red-300")}
+          </div>
+        `;
+      }
+    });
+
+    // Actualizar contador verde de la barra de Vista Previa si hay filtro activo
+    const badgeCount = headerPreview.querySelector("span.rounded-full, span[class*='bg-']");
+    if (badgeCount && act) {
+      badgeCount.textContent = `${visibles} filtrados`;
+    }
+
+    if (hacerScroll) {
+      headerPreview.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   },
 
-  // Vectorizar iconos de Vista Previa y agregar selector de ancho (Centrada vs Ancho Completo)
   mejorarVistaPreviaUI() {
     const headerPreview = Array.from(document.querySelectorAll("div, header, section")).find(el =>
       el.children.length >= 2 && /VISTA PREVIA EN VIVO DEL CAT[ÁA]LOGO/i.test(el.textContent || "") && el.offsetHeight < 90
@@ -297,45 +431,19 @@ window.AdminProSuite = {
     if (!headerPreview || headerPreview.dataset.svgPreviewListo) return;
     headerPreview.dataset.svgPreviewListo = "1";
 
-    // Reemplazar emoji del ojo por SVG minimalista
     const tituloSpan = Array.from(headerPreview.querySelectorAll("span, div, h2, h3")).find(el =>
       /VISTA PREVIA EN VIVO DEL CAT[ÁA]LOGO/i.test(el.textContent || "")
     );
     if (tituloSpan) {
       tituloSpan.innerHTML = tituloSpan.innerHTML.replace(/^[^\w<]*VISTA PREVIA/i, `<span class="inline-flex items-center gap-2">${this.SVG.eye}<span>VISTA PREVIA`) + "</span>";
     }
-
-    // Agregar botón para expandir la hoja de vista previa al ancho completo (aprovechando los márgenes blancos)
-    const controlsRight = headerPreview.lastElementChild;
-    if (controlsRight && !document.getElementById("btn-toggle-ancho-preview")) {
-      const btnAncho = document.createElement("button");
-      btnAncho.id = "btn-toggle-ancho-preview";
-      btnAncho.type = "button";
-      btnAncho.className = "bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition border border-white/15";
-      btnAncho.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg><span>Expandir Vista</span>`;
-
-      let expandido = false;
-      btnAncho.onclick = () => {
-        expandido = !expandido;
-        const hoja = headerPreview.parentElement?.querySelector(".max-w-4xl, .max-w-5xl, .max-w-6xl, [class*='max-w-']") ||
-          headerPreview.parentElement?.querySelector("table")?.closest("div");
-        if (hoja) {
-          hoja.style.maxWidth = expandido ? "100%" : "";
-          hoja.style.width = expandido ? "100%" : "";
-        }
-        btnAncho.querySelector("span").textContent = expandido ? "Vista Compacta" : "Expandir Vista";
-      };
-      controlsRight.prepend(btnAncho);
-    }
   },
 
-  // Vectorizar Gestor de Inventario + Agregar botones rápidos de etiquetas (Nuevo, Rep., Llegar, Ocultar) en cada fila
   mejorarTablaGestorInventario() {
     const modal = document.getElementById("modal-inventario") ||
       Array.from(document.querySelectorAll("div")).find(d => d.offsetParent !== null && /GESTOR DE INVENTARIO TOTAL/i.test(d.textContent || ""));
     if (!modal) return;
 
-    // 1. Vectorizar título del modal (quitar emoji de caja)
     const headerModal = Array.from(modal.querySelectorAll("div, h2, h3")).find(el =>
       el.children.length <= 2 && /GESTOR DE INVENTARIO TOTAL/i.test(el.textContent || "")
     );
@@ -344,7 +452,6 @@ window.AdminProSuite = {
       headerModal.innerHTML = `<span class="inline-flex items-center gap-2">${this.SVG.box}<span>GESTOR DE INVENTARIO TOTAL</span></span>`;
     }
 
-    // 2. Recorrer filas visibles para poner botones conmutables de etiquetas y SVG en Editar / Eliminar
     const filas = modal.querySelectorAll("tbody tr");
     if (!filas.length) return;
 
@@ -360,7 +467,6 @@ window.AdminProSuite = {
       const cod = (tds[2]?.textContent || "").trim().toUpperCase();
       const prod = mapaProds.get(cod);
 
-      // Columna ETIQUETAS (índice 6): renderizar 4 botones rápidos para marcar/ocultar en 1 clic
       const tdEtiquetas = tds[6];
       if (prod && tdEtiquetas && tdEtiquetas.dataset.codigoRendered !== cod) {
         tdEtiquetas.dataset.codigoRendered = cod;
@@ -369,7 +475,6 @@ window.AdminProSuite = {
             data-inline-tag="${campo}"
             data-codigo="${prod.codigo}"
             data-val="${activo ? "1" : "0"}"
-            title="Clic para ${activo ? "desactivar" : "activar"} ${label}"
             class="px-2 py-0.5 rounded text-[10px] font-bold border transition cursor-pointer ${
               activo
                 ? clasesActivas
@@ -388,7 +493,6 @@ window.AdminProSuite = {
         `;
       }
 
-      // Columna ACCIONES (última celda): reemplazar emojis ✏️ y 🗑️ por iconos SVG vectoriales limpios
       const tdAcciones = tds[tds.length - 1];
       if (tdAcciones && !tdAcciones.dataset.svgAcciones) {
         tdAcciones.dataset.svgAcciones = "1";
@@ -398,7 +502,6 @@ window.AdminProSuite = {
             btn.classList.add("inline-flex", "items-center", "gap-1");
             btn.innerHTML = `${this.SVG.edit}<span>Editar</span>`;
           } else if (btn.querySelector("svg") === null) {
-            // Botón de eliminar (papelera)
             btn.classList.add("inline-flex", "items-center", "justify-center");
             btn.innerHTML = this.SVG.trash;
           }
@@ -435,12 +538,11 @@ window.AdminProSuite = {
         const prod = (App?.productos || []).find(p => p.codigo === codigo);
         if (prod) prod[campo] = nuevoValor;
 
-        // Forzar re-render de esa celda y de la vista previa
         const td = badge.closest("td");
         if (td) delete td.dataset.codigoRendered;
-        this.mejorarTablaGestorInventario();
 
-        if (typeof window.renderizarVistaPreviaCatalogo === "function") window.renderizarVistaPreviaCatalogo();
+        this.aplicarFiltroEnVistaPrevia(false);
+        this.mejorarTablaGestorInventario();
         this.actualizarTodo();
 
         const nombresLegibles = {
@@ -521,7 +623,10 @@ window.AdminProSuite = {
     if (this._filtrosEnlazados) return;
     this._filtrosEnlazados = true;
 
-    const recalcular = () => setTimeout(() => this.renderizarCuadroInventarioAlmacenes(), 40);
+    const recalcular = () => setTimeout(() => {
+      this.renderizarCuadroInventarioAlmacenes();
+      this.aplicarFiltroEnVistaPrevia(false);
+    }, 60);
     document.addEventListener("change", recalcular);
     document.addEventListener("input", (e) => {
       if (e.target && (e.target.type === "text" || e.target.type === "search")) recalcular();
@@ -542,8 +647,11 @@ window.AdminProSuite = {
     this.activarInlineEditInventario();
     this.enlazarEventosFiltros();
 
-    // Vigilar apertura o paginación del Gestor de Inventario para inyectar botones de etiquetas y SVG
-    setInterval(() => this.mejorarTablaGestorInventario(), 350);
+    // Mantener actualizada la columna lateral de etiquetas en Vista Previa y Gestor de Inventario
+    setInterval(() => {
+      this.aplicarFiltroEnVistaPrevia(false);
+      this.mejorarTablaGestorInventario();
+    }, 450);
 
     const esperarCarga = setInterval(() => {
       if (typeof App !== "undefined" && Array.isArray(App.productos) && App.productos.length > 0 && document.getElementById("panel-excel-admin")) {
@@ -554,9 +662,9 @@ window.AdminProSuite = {
           if (p.subcategoria) p.subcategoria = String(p.subcategoria).trim().replace(/\.(jpe?g|png|webp)$/i, "");
         });
         this.actualizarTodo();
+        this.aplicarFiltroEnVistaPrevia(false);
         this.prepararAutoVinculoFotos();
 
-        // Recalcular auditoría cuando StorageIndex termine de indexar el bucket IMAGENES
         setTimeout(() => this.renderizarBarraAuditoria(), 1500);
       }
     }, 300);
