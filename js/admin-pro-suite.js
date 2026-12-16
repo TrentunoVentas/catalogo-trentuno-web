@@ -561,33 +561,60 @@ window.AdminProSuite = {
     });
   },
 
-  activarAtajoEscGlobal() {
+    activarAtajoEscGlobal() {
     if (this._escEnlazado) return;
     this._escEnlazado = true;
 
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
+    window.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" && e.keyCode !== 27) return;
 
-      // 1. Buscar cualquier modal abierto con botón "Cerrar" o "×" o clase fixed inset-0 visible y cerrarlo
-      const modalesVisibles = Array.from(document.querySelectorAll(".fixed.inset-0, [id^='modal-']")).filter(m =>
-        m.offsetParent !== null && !m.classList.contains("hidden")
-      );
+      // 1. Si hay un input con foco dentro de un modal, quitarle el foco primero o cerrar igual
+      if (document.activeElement && typeof document.activeElement.blur === "function") {
+        document.activeElement.blur();
+      }
 
-      if (modalesVisibles.length > 0) {
-        const topModal = modalesVisibles[modalesVisibles.length - 1];
-        const btnCerrar = Array.from(topModal.querySelectorAll("button")).find(b =>
-          /Cerrar|Cancelar|^×$|^X$/i.test((b.textContent || "").trim())
+      // 2. Detectar si el Gestor de Inventario Total está visible y cerrarlo directamente
+      const modalInv = document.getElementById("modal-inventario") ||
+        Array.from(document.querySelectorAll("div")).find(d =>
+          d.offsetParent !== null &&
+          getComputedStyle(d).position === "fixed" &&
+          /GESTOR DE INVENTARIO TOTAL/i.test(d.textContent || "")
         );
-        if (btnCerrar) {
-          btnCerrar.click();
-        } else {
-          topModal.classList.add("hidden");
+
+      if (modalInv) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (window.InventarioUI && typeof window.InventarioUI.cerrar === "function") {
+          window.InventarioUI.cerrar();
         }
+        modalInv.classList.add("hidden");
+        modalInv.style.display = "none";
         return;
       }
 
-      // 2. Si no hay modales abiertos pero hay un filtro de auditoría activo en la Vista Previa, limpiarlo con Esc
+      // 3. Buscar cualquier otro modal fixed abierto (Editar producto, Marcas, Categorías, Odoo & Reglas, Atajos)
+      const modalesFixed = Array.from(document.querySelectorAll("div, section, dialog")).filter(el => {
+        if (el.offsetParent === null) return false;
+        const st = getComputedStyle(el);
+        return st.position === "fixed" && Number(st.zIndex || 0) >= 20 && el.id !== "trentuno-toast-container";
+      });
+
+      if (modalesFixed.length > 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const topModal = modalesFixed[modalesFixed.length - 1];
+        const btnCerrar = Array.from(topModal.querySelectorAll("button")).find(b =>
+          /Cerrar|Cancelar|^×$|^X$/i.test((b.textContent || "").trim())
+        );
+        if (btnCerrar) btnCerrar.click();
+        topModal.classList.add("hidden");
+        topModal.style.display = "none";
+        return;
+      }
+
+      // 4. Si no hay modales abiertos pero hay un filtro de auditoría activo en la Vista Previa, limpiarlo
       if (this.filtroAuditoriaActivo) {
+        e.preventDefault();
         this.quitarFiltroAuditoria();
         this.toast("Filtro de auditoría limpiado.", "ok", 1800);
       }
@@ -729,6 +756,17 @@ window.AdminProSuite = {
     window._alertNativo = alertNativo;
 
     this.activarAtajoEscGlobal();
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (btn && /Gestionar Inventario Completo/i.test(btn.textContent || "")) {
+        const m = document.getElementById("modal-inventario") ||
+          Array.from(document.querySelectorAll("div")).find(d => getComputedStyle(d).position === "fixed" && /GESTOR DE INVENTARIO TOTAL/i.test(d.textContent || ""));
+        if (m) {
+          m.style.display = "";
+          m.classList.remove("hidden");
+        }
+      }
+    }, true);
     this.activarInlineEditInventario();
     this.enlazarEventosFiltros();
 
@@ -760,3 +798,4 @@ if (document.readyState === "loading") {
 } else {
   window.AdminProSuite.iniciar();
 }
+
