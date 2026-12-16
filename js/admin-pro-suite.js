@@ -1,6 +1,7 @@
-﻿// Suite Administrativa Minimalista: Auditoría Directa en Vista Previa, Etiquetas Laterales en Vivo y SVG Vectoriales
+﻿// Suite Administrativa Minimalista: Auditoría Directa en Vista Previa, Etiquetas Laterales en Vivo, Atajo ESC y SVG Vectoriales
 window.AdminProSuite = {
   filtroAuditoriaActivo: null, // "sinFoto" | "sinPrecio" | "incompletos" | "ocultos" | null
+  mostrarPrevioAntesDeFiltro: null,
 
   SVG: {
     warehouse: `<svg class="w-4 h-4 text-[#3D441E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect x="6" y="10" width="12" height="12"/></svg>`,
@@ -42,6 +43,13 @@ window.AdminProSuite = {
       item.style.transform = "translateY(6px)";
       setTimeout(() => item.remove(), 220);
     }, duracion);
+  },
+
+  // Obtener precio base real de un producto sin importar cómo se llame la columna en Supabase
+  obtenerPrecioBase(p) {
+    const val = p?.general ?? p?.precio_general ?? p?.precio ?? p?.tarifa_general ?? 0;
+    const num = Number(String(val).replace(/[^0-9.-]/g, ""));
+    return Number.isFinite(num) ? num : 0;
   },
 
   productoTieneFotoReal(p) {
@@ -218,9 +226,9 @@ window.AdminProSuite = {
     const ocultos = [];
 
     for (const p of productos) {
-      const stockTotal = Number(p.almacen_mcbo || 0) + Number(p.almacen_ccs || 0) + Number(p.almacen_gua || 0);
       if (!this.productoTieneFotoReal(p)) sinFoto.push(p);
-      if (stockTotal > 0 && Number(p.general || 0) <= 0) sinPrecio.push(p);
+      // Revisar precio en $0.00 en cualquier columna de precio base (detecta DC-H, DC-H-B, etc.)
+      if (this.obtenerPrecioBase(p) <= 0) sinPrecio.push(p);
       if (!String(p.descripcion || "").trim() || !String(p.subcategoria || "").trim()) incompletos.push(p);
       if (p.ocultar_stock) ocultos.push(p);
     }
@@ -261,7 +269,7 @@ window.AdminProSuite = {
               ? "bg-red-600 text-white border-red-700 shadow-2xs"
               : (sinPrecio.length ? "bg-red-50 text-red-800 border-red-300 hover:bg-red-100" : "bg-emerald-50 text-emerald-700 border-emerald-200")
           }">
-          ${this.SVG.dollarAlert}<span>Sin precio: <b>${sinPrecio.length}</b></span>
+          ${this.SVG.dollarAlert}<span>Sin precio ($0): <b>${sinPrecio.length}</b></span>
         </button>
 
         <button type="button" data-audit="incompletos"
@@ -285,7 +293,7 @@ window.AdminProSuite = {
         ${act ? `
           <button type="button" id="btn-limpiar-filtro-auditoria"
             class="px-2.5 py-1 rounded-md font-bold bg-stone-800 text-white hover:bg-black inline-flex items-center gap-1 transition">
-            <span>× Quitar filtro</span>
+            <span>× Quitar filtro (Esc)</span>
           </button>
         ` : ""}
       </div>
@@ -296,27 +304,58 @@ window.AdminProSuite = {
         const tipo = btn.getAttribute("data-audit");
         const lista = this.calcularAuditoria()[tipo] || [];
         if (this.filtroAuditoriaActivo === tipo) {
-          this.filtroAuditoriaActivo = null;
+          this.quitarFiltroAuditoria();
         } else {
           if (!lista.length) return this.toast("No hay artículos en esta categoría.", "ok");
-          this.filtroAuditoriaActivo = tipo;
+          this.activarFiltroAuditoria(tipo);
         }
-        this.renderizarBarraAuditoria();
-        this.aplicarFiltroEnVistaPrevia(true);
       };
     });
 
     const btnLimpiar = document.getElementById("btn-limpiar-filtro-auditoria");
     if (btnLimpiar) {
-      btnLimpiar.onclick = () => {
-        this.filtroAuditoriaActivo = null;
-        this.renderizarBarraAuditoria();
-        this.aplicarFiltroEnVistaPrevia(false);
-      };
+      btnLimpiar.onclick = () => this.quitarFiltroAuditoria();
     }
   },
 
-  // Filtra directamente las filas de la Vista Previa en Vivo (sin abrir modal) y añade la columna lateral de etiquetas
+  // Cambiar el select "Mostrar" de la Vista Previa a "Todos" cuando se filtra auditoría para que no quede limitado a 20 filas
+  forzarMostrarTodosEnPreview(activar) {
+    const headerPreview = Array.from(document.querySelectorAll("div, header, section")).find(el =>
+      el.children.length >= 2 && /VISTA PREVIA EN VIVO DEL CAT[ÁA]LOGO/i.test(el.textContent || "") && el.offsetHeight < 90
+    );
+    const selectMostrar = headerPreview?.querySelector("select");
+    if (!selectMostrar) return;
+
+    if (activar) {
+      if (this.mostrarPrevioAntesDeFiltro === null) {
+        this.mostrarPrevioAntesDeFiltro = selectMostrar.value;
+      }
+      const optTodos = Array.from(selectMostrar.options).find(o => /todos|all|9999|1000/i.test(o.textContent || o.value));
+      if (optTodos && selectMostrar.value !== optTodos.value) {
+        selectMostrar.value = optTodos.value;
+        selectMostrar.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    } else if (this.mostrarPrevioAntesDeFiltro !== null) {
+      selectMostrar.value = this.mostrarPrevioAntesDeFiltro;
+      this.mostrarPrevioAntesDeFiltro = null;
+      selectMostrar.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  },
+
+  activarFiltroAuditoria(tipo) {
+    this.filtroAuditoriaActivo = tipo;
+    this.forzarMostrarTodosEnPreview(true);
+    this.renderizarBarraAuditoria();
+    setTimeout(() => this.aplicarFiltroEnVistaPrevia(true), 90);
+  },
+
+  quitarFiltroAuditoria() {
+    this.filtroAuditoriaActivo = null;
+    this.forzarMostrarTodosEnPreview(false);
+    this.renderizarBarraAuditoria();
+    setTimeout(() => this.aplicarFiltroEnVistaPrevia(false), 90);
+  },
+
   aplicarFiltroEnVistaPrevia(hacerScroll = false) {
     const headerPreview = Array.from(document.querySelectorAll("div, header, section")).find(el =>
       el.children.length >= 2 && /VISTA PREVIA EN VIVO DEL CAT[ÁA]LOGO/i.test(el.textContent || "") && el.offsetHeight < 90
@@ -327,14 +366,12 @@ window.AdminProSuite = {
     const tabla = contenedorPreview?.querySelector("table");
     if (!tabla) return;
 
-    // 1. Expandir el ancho del contenedor blanco de la Vista Previa para aprovechar toda la pantalla
     const hojaBlanca = tabla.closest("div");
     if (hojaBlanca) {
       hojaBlanca.style.maxWidth = "100%";
       hojaBlanca.style.width = "100%";
     }
 
-    // 2. Asegurar el encabezado de la columna lateral "Etiquetas / Acción"
     const theadRow = tabla.querySelector("thead tr");
     if (theadRow && !theadRow.querySelector("th.col-admin-tags")) {
       const th = document.createElement("th");
@@ -350,27 +387,31 @@ window.AdminProSuite = {
 
     const act = this.filtroAuditoriaActivo;
     let codigosPermitidos = null;
+    let listaAuditoria = [];
     if (act) {
-      const lista = this.calcularAuditoria()[act] || [];
-      codigosPermitidos = new Set(lista.map(p => String(p.codigo || "").trim().toUpperCase()));
+      listaAuditoria = this.calcularAuditoria()[act] || [];
+      codigosPermitidos = new Set(listaAuditoria.map(p => String(p.codigo || "").trim().toUpperCase()));
     }
 
-    // 3. Recorrer filas de la Vista Previa: filtrar si hay auditoría activa + inyectar columna lateral de etiquetas
+    const tbody = tabla.querySelector("tbody");
+    // Eliminar filas sintéticas previas si existen
+    tbody?.querySelectorAll("tr.fila-sintetica-auditoria").forEach(tr => tr.remove());
+
     let visibles = 0;
+    const codigosYaEnDom = new Set();
     const filas = Array.from(tabla.querySelectorAll("tbody tr"));
 
     filas.forEach(tr => {
       const tds = tr.querySelectorAll("td");
-      // Filas separadoras de categoría (colspan)
       if (tds.length <= 2) {
         tr.style.display = act ? "none" : "";
         return;
       }
 
       const cod = (tds[1]?.textContent || "").trim().toUpperCase();
+      codigosYaEnDom.add(cod);
       const prod = mapaProds.get(cod);
 
-      // Filtrar fila según el botón de auditoría pulsado
       if (codigosPermitidos && !codigosPermitidos.has(cod)) {
         tr.style.display = "none";
         return;
@@ -379,7 +420,6 @@ window.AdminProSuite = {
       tr.style.display = "";
       visibles++;
 
-      // Inyectar o actualizar la celda lateral de Etiquetas / Estado en esta fila
       let tdTags = tr.querySelector("td.col-admin-tags");
       if (!tdTags) {
         tdTags = document.createElement("td");
@@ -388,32 +428,34 @@ window.AdminProSuite = {
       }
 
       if (prod) {
-        const pill = (campo, label, activo, clasesActivas) => `
-          <button type="button"
-            data-inline-tag="${campo}"
-            data-codigo="${prod.codigo}"
-            data-val="${activo ? "1" : "0"}"
-            title="Clic para ${activo ? "desactivar" : "activar"} ${label}"
-            class="px-2 py-1 rounded text-[10px] font-bold border transition cursor-pointer ${
-              activo
-                ? clasesActivas
-                : "bg-white text-stone-400 border-stone-200 hover:border-stone-400 hover:text-stone-700"
-            }">
-            ${label}
-          </button>`;
-
-        tdTags.innerHTML = `
-          <div class="grid grid-cols-2 gap-1 min-w-[140px]">
-            ${pill("nuevo", "Nuevo", Boolean(prod.nuevo), "bg-emerald-100 text-emerald-800 border-emerald-300")}
-            ${pill("reposicion", "Rep.", Boolean(prod.reposicion), "bg-blue-100 text-blue-800 border-blue-300")}
-            ${pill("por_llegar", "Llegar", Boolean(prod.por_llegar), "bg-amber-100 text-amber-800 border-amber-300")}
-            ${pill("ocultar_stock", "Ocultar", Boolean(prod.ocultar_stock), "bg-red-100 text-red-800 border-red-300")}
-          </div>
-        `;
+        tdTags.innerHTML = this.renderizarBotonesEtiquetasFila(prod);
       }
     });
 
-    // Actualizar contador verde de la barra de Vista Previa si hay filtro activo
+    // Si hay filtro activo y algunos artículos (como los Ocultos o sin stock) fueron excluidos por el renderizador base de la vista previa, inyectarlos al final de la tabla para poder editarlos/desocultarlos aquí mismo
+    if (act && tbody && listaAuditoria.length > visibles) {
+      const faltantes = listaAuditoria.filter(p => !codigosYaEnDom.has(String(p.codigo || "").trim().toUpperCase()));
+      for (const prod of faltantes) {
+        const tr = document.createElement("tr");
+        tr.className = "fila-sintetica-auditoria border-b border-stone-200 bg-amber-50/25 hover:bg-stone-50";
+        const stockTot = Number(prod.almacen_mcbo || 0) + Number(prod.almacen_ccs || 0) + Number(prod.almacen_gua || 0);
+        const precioFmt = `$ ${this.obtenerPrecioBase(prod).toFixed(2)}`;
+        tr.innerHTML = `
+          <td class="px-3 py-3 text-center font-bold text-xs">${prod.marca || ""}</td>
+          <td class="px-3 py-3 text-center font-bold text-xs">${prod.codigo || ""}</td>
+          <td class="px-3 py-3 text-center"><span class="inline-block px-2 py-1 text-[10px] font-bold text-stone-400 border border-stone-200 rounded bg-white">SIN FOTO</span></td>
+          <td class="px-3 py-3 text-xs text-stone-700">${prod.descripcion || "<span class='text-stone-400 italic'>Sin descripción</span>"}</td>
+          <td class="px-3 py-3 text-center font-bold text-xs">${precioFmt}</td>
+          <td class="px-3 py-3 text-center font-bold text-xs">${stockTot}</td>
+          <td class="col-admin-tags px-2.5 py-2 border-l border-stone-200 bg-stone-50/60 align-middle text-center">
+            ${this.renderizarBotonesEtiquetasFila(prod)}
+          </td>
+        `;
+        tbody.appendChild(tr);
+        visibles++;
+      }
+    }
+
     const badgeCount = headerPreview.querySelector("span.rounded-full, span[class*='bg-']");
     if (badgeCount && act) {
       badgeCount.textContent = `${visibles} filtrados`;
@@ -422,6 +464,31 @@ window.AdminProSuite = {
     if (hacerScroll) {
       headerPreview.scrollIntoView({ behavior: "smooth", block: "start" });
     }
+  },
+
+  renderizarBotonesEtiquetasFila(prod) {
+    const pill = (campo, label, activo, clasesActivas) => `
+      <button type="button"
+        data-inline-tag="${campo}"
+        data-codigo="${prod.codigo}"
+        data-val="${activo ? "1" : "0"}"
+        title="Clic para ${activo ? "desactivar" : "activar"} ${label}"
+        class="px-2 py-1 rounded text-[10px] font-bold border transition cursor-pointer ${
+          activo
+            ? clasesActivas
+            : "bg-white text-stone-400 border-stone-200 hover:border-stone-400 hover:text-stone-700"
+        }">
+        ${label}
+      </button>`;
+
+    return `
+      <div class="grid grid-cols-2 gap-1 min-w-[140px]">
+        ${pill("nuevo", "Nuevo", Boolean(prod.nuevo), "bg-emerald-100 text-emerald-800 border-emerald-300")}
+        ${pill("reposicion", "Rep.", Boolean(prod.reposicion), "bg-blue-100 text-blue-800 border-blue-300")}
+        ${pill("por_llegar", "Llegar", Boolean(prod.por_llegar), "bg-amber-100 text-amber-800 border-amber-300")}
+        ${pill("ocultar_stock", "Ocultar", Boolean(prod.ocultar_stock), "bg-red-100 text-red-800 border-red-300")}
+      </div>
+    `;
   },
 
   mejorarVistaPreviaUI() {
@@ -470,25 +537,9 @@ window.AdminProSuite = {
       const tdEtiquetas = tds[6];
       if (prod && tdEtiquetas && tdEtiquetas.dataset.codigoRendered !== cod) {
         tdEtiquetas.dataset.codigoRendered = cod;
-        const pill = (campo, label, activo, clasesActivas) => `
-          <button type="button"
-            data-inline-tag="${campo}"
-            data-codigo="${prod.codigo}"
-            data-val="${activo ? "1" : "0"}"
-            class="px-2 py-0.5 rounded text-[10px] font-bold border transition cursor-pointer ${
-              activo
-                ? clasesActivas
-                : "bg-stone-50 text-stone-400 border-stone-200 hover:border-stone-400 hover:text-stone-700"
-            }">
-            ${label}
-          </button>`;
-
         tdEtiquetas.innerHTML = `
           <div class="flex flex-wrap items-center gap-1 min-w-[185px]">
-            ${pill("nuevo", "Nuevo", Boolean(prod.nuevo), "bg-emerald-100 text-emerald-800 border-emerald-300")}
-            ${pill("reposicion", "Rep.", Boolean(prod.reposicion), "bg-blue-100 text-blue-800 border-blue-300")}
-            ${pill("por_llegar", "Llegar", Boolean(prod.por_llegar), "bg-amber-100 text-amber-800 border-amber-300")}
-            ${pill("ocultar_stock", "Ocultar", Boolean(prod.ocultar_stock), "bg-red-100 text-red-800 border-red-300")}
+            ${this.renderizarBotonesEtiquetasFila(prod).replace('grid grid-cols-2 gap-1 min-w-[140px]', 'flex flex-wrap items-center gap-1')}
           </div>
         `;
       }
@@ -508,6 +559,39 @@ window.AdminProSuite = {
         });
       }
     });
+  },
+
+  activarAtajoEscGlobal() {
+    if (this._escEnlazado) return;
+    this._escEnlazado = true;
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+
+      // 1. Buscar cualquier modal abierto con botón "Cerrar" o "×" o clase fixed inset-0 visible y cerrarlo
+      const modalesVisibles = Array.from(document.querySelectorAll(".fixed.inset-0, [id^='modal-']")).filter(m =>
+        m.offsetParent !== null && !m.classList.contains("hidden")
+      );
+
+      if (modalesVisibles.length > 0) {
+        const topModal = modalesVisibles[modalesVisibles.length - 1];
+        const btnCerrar = Array.from(topModal.querySelectorAll("button")).find(b =>
+          /Cerrar|Cancelar|^×$|^X$/i.test((b.textContent || "").trim())
+        );
+        if (btnCerrar) {
+          btnCerrar.click();
+        } else {
+          topModal.classList.add("hidden");
+        }
+        return;
+      }
+
+      // 2. Si no hay modales abiertos pero hay un filtro de auditoría activo en la Vista Previa, limpiarlo con Esc
+      if (this.filtroAuditoriaActivo) {
+        this.quitarFiltroAuditoria();
+        this.toast("Filtro de auditoría limpiado.", "ok", 1800);
+      }
+    }, true);
   },
 
   activarInlineEditInventario() {
@@ -644,10 +728,10 @@ window.AdminProSuite = {
     };
     window._alertNativo = alertNativo;
 
+    this.activarAtajoEscGlobal();
     this.activarInlineEditInventario();
     this.enlazarEventosFiltros();
 
-    // Mantener actualizada la columna lateral de etiquetas en Vista Previa y Gestor de Inventario
     setInterval(() => {
       this.aplicarFiltroEnVistaPrevia(false);
       this.mejorarTablaGestorInventario();
