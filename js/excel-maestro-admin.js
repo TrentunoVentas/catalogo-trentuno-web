@@ -341,3 +341,4 @@ if (document.readyState === "loading") {
 } else {
   setTimeout(() => window.ExcelMaestroAdmin.inicializarUI(), 200);
 }
+
